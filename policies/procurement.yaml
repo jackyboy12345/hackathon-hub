@@ -1,0 +1,134 @@
+# Procurement approval policy v2.
+#
+# Rules evaluate top-to-bottom. Strictest decision wins (reject > human_review > auto_approve).
+#
+# Operators: gt, gte, lt, lte, eq, in, not_null, is_null, contains
+# Path syntax: dot-paths into the ParsedEmail. ".any" / ".all" iterate over lists.
+
+rules:
+
+  # ----- Filter non-actionable -----
+  - id: not_a_request
+    name: "Email is not actionable"
+    when:
+      intent: { eq: "other" }
+    then:
+      severity: info
+      decision: reject
+      message: "Email does not appear to be actionable"
+
+  - id: status_check
+    name: "Status check, not actionable"
+    when:
+      intent: { eq: "status_check" }
+    then:
+      severity: info
+      decision: reject
+      message: "This is a status enquiry, not a procurement request"
+
+  # ----- Procurement-request rules -----
+  - id: hard_cap
+    name: "Hard cap on auto-approval"
+    when:
+      intent: { eq: "procurement_request" }
+      total_amount: { gt: 10000 }
+    then:
+      severity: block
+      decision: human_review
+      message: "Requests over $10,000 always require human approval"
+
+  - id: ic_spending_limit
+    name: "IC spending limit"
+    when:
+      intent: { eq: "procurement_request" }
+      requester.inferred_role: { eq: "ic" }
+      total_amount: { gt: 1000 }
+    then:
+      severity: warn
+      decision: human_review
+      message: "Total exceeds the $1,000 limit for individual contributors"
+
+  - id: manager_spending_limit
+    name: "Manager spending limit"
+    when:
+      intent: { eq: "procurement_request" }
+      requester.inferred_role: { eq: "manager" }
+      total_amount: { gt: 5000 }
+    then:
+      severity: warn
+      decision: human_review
+      message: "Total exceeds the $5,000 limit for managers"
+
+  - id: unapproved_vendor
+    name: "Vendor not in approved master"
+    when:
+      intent: { eq: "procurement_request" }
+      items.any.vendor_id: { is_null: true }
+    then:
+      severity: warn
+      decision: human_review
+      message: "One or more vendors are not in the approved vendor master"
+
+  - id: services_require_review
+    name: "Services / consulting always reviewed"
+    when:
+      intent: { eq: "procurement_request" }
+      items.any.category: { eq: "services" }
+    then:
+      severity: warn
+      decision: human_review
+      message: "Services and consulting engagements require human review"
+
+  - id: missing_justification_high_value
+    name: "High-value request without justification"
+    when:
+      intent: { eq: "procurement_request" }
+      total_amount: { gt: 2000 }
+      justification: { is_null: true }
+    then:
+      severity: warn
+      decision: human_review
+      message: "Requests over $2,000 must include a written justification"
+
+  - id: critical_urgency_review
+    name: "Critical urgency claim"
+    when:
+      urgency: { eq: "critical" }
+    then:
+      severity: warn
+      decision: human_review
+      message: "Critical-urgency claims always trigger human review"
+
+  - id: clean_auto_approve
+    name: "Standard procurement, within all limits"
+    when:
+      intent: { eq: "procurement_request" }
+      total_amount: { lte: 1000 }
+      items.all.vendor_id: { not_null: true }
+      items.all.category: { in: ["hardware", "software_license"] }
+    then:
+      severity: info
+      decision: auto_approve
+      message: "All policy checks passed"
+
+  # ----- PO-delay rules -----
+  - id: po_delay_short
+    name: "PO delay within tolerance — auto-update with confirmation"
+    when:
+      intent: { eq: "po_delay" }
+      referenced_po: { not_null: true }
+      proposed_new_date: { not_null: true }
+    then:
+      severity: info
+      decision: auto_approve
+      message: "PO delay within tolerance, auto-update permitted (subject to enrichment flags)"
+
+  # ----- Price-update rules — ALWAYS human -----
+  - id: price_updates_always_human
+    name: "Supplier price updates always require human"
+    when:
+      intent: { eq: "price_update" }
+    then:
+      severity: warn
+      decision: human_review
+      message: "Supplier-initiated price changes never auto-action — contractual implications"

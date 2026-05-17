@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}Case {{ case.case_id[:8] }}{% endblock %}
+{% block content %}
+
+{% set p = case.payload.parsed_email %}
+{% set evals = case.payload.policy_evaluations %}
+{% set enr = case.payload.enrichment %}
+
+<header class="case-header">
+  <div>
+    <h2 class="section-h">{{ p.raw_summary }}</h2>
+    <p class="lede" style="margin: 0.4rem 0 0;">
+      Case <strong style="font-family:var(--font-mono);">{{ case.case_id }}</strong>
+      · {{ p.intent }} · {{ p.requester.name }} ({{ p.requester.email }})
+    </p>
+  </div>
+  <span class="case-status-large {{ case.status }}">{{ case.status.replace('_', ' ') }}</span>
+</header>
+
+<section class="grid-2">
+
+  <div class="panel">
+    <h3 class="section-h-sub">Original email</h3>
+    <pre style="white-space: pre-wrap; font-family: var(--font-body); font-size: 0.92rem; padding: 1rem; background: var(--paper-dim); border: 1px solid var(--rule);">{{ case.raw_email_body }}</pre>
+  </div>
+
+  <div class="panel">
+    <h3 class="section-h-sub">Lifecycle</h3>
+    <div class="facts">
+      <div><div class="fact-key">Created</div><div class="fact-val">{{ case.created_at[:19] }}</div></div>
+      <div><div class="fact-key">Updated</div><div class="fact-val">{{ case.updated_at[:19] }}</div></div>
+      <div><div class="fact-key">Correlation ID</div><div class="fact-val" style="font-family:var(--font-mono);">{{ case.correlation_id[:8] }}</div></div>
+      <div><div class="fact-key">Status</div><div class="fact-val">{{ case.status }}</div></div>
+    </div>
+
+    {% if enr.get('summary') %}
+      <h4 class="section-h-tiny" style="margin-top: 1rem;">Enrichment summary</h4>
+      <p class="muted" style="margin: 0;">{{ enr.summary }}</p>
+      {% if enr.get('flags') %}
+        <ul class="enrichment-flags" style="margin-top: 0.5rem;">
+          {% for f in enr.flags %}<li>{{ f }}</li>{% endfor %}
+        </ul>
+      {% endif %}
+    {% endif %}
+  </div>
+
+</section>
+
+<section class="panel">
+  <h3 class="section-h-sub">Work items spawned ({{ work_items|length }})</h3>
+  {% if work_items %}
+    <ul class="workitem-list">
+      {% for w in work_items %}
+        {% set q_url = 'email' if w.queue == 'email_draft' else w.queue %}
+        <li>
+          <div>
+            <div class="wi-headline">
+              <a href="/queue/{{ q_url }}/{{ w.item_id }}">
+                {{ w.kind }}
+              </a>
+            </div>
+            <div class="wi-meta">
+              {{ w.queue }} queue · {{ w.created_at[:19] }}
+              {% if w.status == 'completed' and w.result %}
+                · result: {{ w.result.get('message') or w.result.get('decision') or 'completed' }}
+              {% endif %}
+            </div>
+          </div>
+          <span class="wi-status {{ w.status }}">{{ w.status.replace('_', ' ') }}</span>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="empty-state">No work items spawned (likely rejected or not actionable).</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h3 class="section-h-sub">Audit trail · {{ audit_entries|length }} entries</h3>
+  <p class="muted">
+    <a href="/audit/case/{{ case.case_id }}">View full audit page →</a>
+  </p>
+  <ul class="audit-list">
+    {% for e in audit_entries[:20] %}
+      <li>
+        <span class="audit-seq">#{{ e.sequence }}</span>
+        <span class="audit-time">{{ e.timestamp[:19] }}</span>
+        <span class="audit-component">{{ e.component }}</span>
+        <span class="audit-event">{{ e.event }}</span>
+      </li>
+    {% endfor %}
+  </ul>
+</section>
+
+{% endblock %}

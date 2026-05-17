@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Reports — The Approval Hub{% endblock %}
+{% block content %}
+<header class="page-header">
+  <h1>Analytical reports</h1>
+  <p class="lede">
+    Hub-side reports run by the SAP agent fetching raw data and the report engine
+    (pure Python) computing insights. <strong>The LLM is never in the analytical
+    loop</strong> — reports are deterministic and reproducible.
+  </p>
+</header>
+
+<section class="reports-grid">
+  {% for r in catalogue %}
+    <a class="report-card" href="/reports/{{ r.kind }}">
+      <div class="report-card-kind">{{ r.kind | replace('_', ' ') | upper }}</div>
+      <div class="report-card-name">{{ r.name }}</div>
+      <div class="report-card-desc">{{ r.description }}</div>
+      <div class="report-card-cta">Run report →</div>
+    </a>
+  {% endfor %}
+</section>
+
+<section class="panel" style="margin-top: 2rem;">
+  <h3 class="section-h-sub">How it works</h3>
+  <ol class="muted" style="font-size: 0.88rem; line-height: 1.7;">
+    <li>You click "Run report"</li>
+    <li>Hub orchestrator triggers the SAP agent</li>
+    <li>SAP agent fetches the raw data needed via bounded query catalogue</li>
+    <li>Hub's report engine (pure Python) joins, computes, ranks, formats the result</li>
+    <li>Result renders on screen — same shape as a SAP transaction report</li>
+    <li>Every step is audit-logged with a correlation ID</li>
+  </ol>
+</section>
+
+{% endblock %}

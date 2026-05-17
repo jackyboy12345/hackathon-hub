@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Email Drafts{% endblock %}
+{% block content %}
+
+<header class="page-header">
+  <h2 class="section-h">Email Draft Queue</h2>
+  <p class="lede">Drafted replies awaiting human review. The draft agent never
+  sends — every outbound email requires a human click.</p>
+  <div class="queue-filter">
+    <a href="?show=pending" class="{% if show == 'pending' %}active{% endif %}">Pending ({{ queue_pending_count }})</a>
+    <a href="?show=completed" class="{% if show == 'completed' %}active{% endif %}">Sent ({{ queue_completed_count }})</a>
+    <a href="?show=all" class="{% if show == 'all' %}active{% endif %}">All</a>
+  </div>
+</header>
+
+{% if items %}
+<ul class="workitem-list">
+  {% for w in items %}
+    {% set d = w.payload.get('drafted_email', {}) %}
+    {# v2.15 — order_confirmation + supplier_po drafts put subject/body/to at the top level #}
+    {% set subj = d.get('subject') or w.payload.get('subject') or '(no subject)' %}
+    {% set to_addr = d.get('to') or w.payload.get('to') or '—' %}
+    {% set purpose = d.get('purpose') or w.payload.get('kind') or w.kind.replace('email.', '') %}
+    {% set is_auto = w.payload.get('auto_generated_from_sap_doc') %}
+    <li>
+      <div>
+        <div class="wi-headline">
+          <a href="/queue/email/{{ w.item_id }}">
+            {{ subj }}
+            {% if is_auto %}<span class="badge amber-badge" style="margin-left:0.4rem; font-size:0.6rem;">from SAP doc</span>{% endif %}
+          </a>
+        </div>
+        <div class="wi-meta">
+          to {{ to_addr }} · {{ purpose }} · case {{ w.case_id[:8] }} · {{ w.created_at[:19] }}
+        </div>
+      </div>
+      <span class="wi-status {{ w.status }}">{{ w.status.replace('_', ' ') }}</span>
+    </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="empty-state">Draft queue is empty. Process an email from the <a href="/">Inbox</a> to see drafts here.</p>
+{% endif %}
+
+{% endblock %}

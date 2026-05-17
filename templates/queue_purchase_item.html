@@ -1,0 +1,271 @@
+{% extends "base.html" %}
+{% block title %}Purchase Creation — review{% endblock %}
+{% block content %}
+
+<header class="page-header">
+  <a href="/queue/purchase" class="back-link">← Back to Purchase Creation</a>
+  <h2 class="section-h">
+    {% if describe %}<span style="margin-right:0.4rem;">{{ describe.icon }}</span>{{ describe.title }}{% else %}{{ item.kind }}{% endif %}
+  </h2>
+  <p class="lede">
+    Case <a href="/case/{{ item.case_id }}" style="font-family:var(--font-mono);">{{ item.case_id[:8] }}</a>
+    · created {{ item.created_at[:19] }}
+    · <span class="wi-status {{ item.status }}">{{ item.status.replace('_', ' ') }}</span>
+  </p>
+</header>
+
+{% if describe %}
+<section class="panel sap-describe">
+  <div class="sap-describe-summary">{{ describe.summary }}</div>
+  {% if describe.key_facts %}
+  <div class="sap-describe-facts">
+    {% for k, v in describe.key_facts %}
+    <div class="sap-describe-fact">
+      <div class="sap-describe-fact-key">{{ k }}</div>
+      <div class="sap-describe-fact-val">{{ v }}</div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="panel">
+  <h3 class="section-h-sub">Items to be raised</h3>
+  {% if item.kind == 'sap.write.create_pr' %}
+    <table class="sap-grid">
+      <thead><tr><th>Material</th><th class="num">Qty</th><th class="num">Unit price</th><th>Vendor</th><th>Delivery</th></tr></thead>
+      <tbody>
+      {% for it in item.payload.get('items', []) %}
+        <tr>
+          <td>{{ it.material_text }}</td>
+          <td class="num">{{ it.quantity }}</td>
+          <td class="num">${{ it.net_price }} {{ it.currency }}</td>
+          <td>{{ it.vendor_id or '—' }}</td>
+          <td>{{ it.delivery_date }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <p class="muted" style="margin-top:0.5rem;">{{ item.payload.header_note }}</p>
+  {% elif item.kind == 'purchase.create_po' %}
+    <table class="sap-grid">
+      <thead><tr><th>Material</th><th>Description</th><th class="num">Order qty</th><th>MOQ logic</th><th>Reason</th></tr></thead>
+      <tbody>
+      {% for m in item.payload.get('materials', []) %}
+        <tr>
+          <td>{{ m.material_id }}</td>
+          <td>{{ m.description }}</td>
+          <td class="num">
+            <strong>{{ m.quantity }}</strong>
+          </td>
+          <td>
+            {% if m.moq_applied %}
+              <span class="moq-rounded" title="Customer need rounded up to MOQ">
+                Need {{ m.qty_customer_need }} · MOQ {{ m.moq }} · ordering {{ m.quantity }}
+              </span>
+            {% elif m.moq and m.moq > 1 %}
+              <span class="muted">MOQ {{ m.moq }} (need {{ m.qty_customer_need or m.quantity }})</span>
+            {% else %}
+              <span class="muted">—</span>
+            {% endif %}
+          </td>
+          <td>{{ m.reason or 'Orphan — active commitments without live PO' }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% set moq_rounded_lines = item.payload.get('materials', []) | selectattr('moq_applied') | list %}
+    {% if moq_rounded_lines %}
+    <p class="moq-note" style="margin-top: 0.6rem; padding: 0.5rem 0.7rem; background: #fff7e6; border-left: 3px solid #d97706; border-radius: 3px; font-size: 0.85rem;">
+      <strong>MOQ rounding applied:</strong>
+      {{ moq_rounded_lines | length }} line{{ 's' if moq_rounded_lines | length != 1 else '' }} rounded up to meet supplier minimum order quantities.
+      The supplier email will surface this so the customer's surplus stock is explained.
+    </p>
+    {% endif %}
+  {% else %}
+    <details><summary class="muted">Show technical payload</summary><pre>{{ item.payload | tojson(indent=2) }}</pre></details>
+  {% endif %}
+</section>
+
+{% if item.status == 'pending' %}
+<section class="reports-panel" id="sap-q-reports" data-item-id="{{ item.item_id }}" data-kind="{{ item.kind }}">
+  <div class="reports-panel-title">Pre-approval verification — stock + lead-time check</div>
+  <p class="muted" style="font-size: 0.85rem; margin: 0 0 0.7rem;">
+    Run these refined queries to verify the PR/PO before raising. Each result is a focused snapshot for these materials and this vendor. Every run is audited.
+  </p>
+  <div class="report-buttons">
+    <button class="report-btn" data-kind="stock_check">
+      <span class="code">stock_check</span><span class="name">Stock on hand + inbound POs · per material</span>
+    </button>
+    <button class="report-btn" data-kind="vendor_open_pos">
+      <span class="code">vendor_open_pos</span><span class="name">Other open POs with this vendor</span>
+    </button>
+    <button class="report-btn" data-kind="recent_sales">
+      <span class="code">recent_sales</span><span class="name">Recent sales · per material</span>
+    </button>
+  </div>
+  <div id="sap-q-result" style="display: none;"></div>
+</section>
+
+<section class="panel">
+  <h3 class="section-h-sub">Decide</h3>
+  <p class="muted" style="font-size:0.9rem;">
+    Approving will raise the {% if item.kind == 'purchase.create_po' %}purchase order{% else %}purchase requisition{% endif %} in SAP, then auto-draft the supplier email pre-populated with the SAP-assigned document number and line items.
+  </p>
+  <div class="actions-row" style="margin-top: 0.7rem;">
+    <button id="execute-btn" class="btn primary" data-item-id="{{ item.item_id }}">
+      Approve & raise in SAP
+    </button>
+    <a href="/queue/purchase" class="btn ghost">Back to queue</a>
+  </div>
+</section>
+{% elif item.status == 'completed' %}
+<section class="panel">
+  <h3 class="section-h-sub">Posted to SAP</h3>
+  <p>SAP document ID: <strong>{{ item.result.get('sap_document_id', '—') }}</strong></p>
+  <p class="muted">{{ item.result.get('message', 'Completed.') }}</p>
+  <a href="/queue/email" class="btn primary">View supplier email draft →</a>
+</section>
+{% elif item.status == 'failed' %}
+<section class="panel" style="border-color: var(--crimson); background: var(--crimson-bg);">
+  <h3 class="section-h-sub" style="color: var(--crimson);">Failed</h3>
+  <p>{{ item.result.get('message', 'Unknown error.') }}</p>
+</section>
+{% endif %}
+
+{% if item.status == 'pending' %}
+<script>
+  // v2.25 — Approve button: posts to SAP, then renders the PO summary inline
+  // with an explicit "Proceed to Draft Email" button. No auto-redirect — the
+  // reviewer chooses when to move on, so the PO confirmation is something they
+  // can read and absorb before drafting the supplier email.
+  document.getElementById('execute-btn').addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.textContent = 'Posting to SAP…';
+    try {
+      const resp = await fetch(`/api/work/${btn.dataset.itemId}/sap-execute`, {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({approved_by: 'reviewer'}),
+      });
+      const data = await resp.json();
+      if (data.ok) {
+        const sapDoc = (data.sap_result || {}).sap_document_id || '(no doc)';
+        const sapResult = data.sap_result || {};
+        const link = data.sap_deep_link;
+        const draftUrl = data.redirect_url || '/queue/email';
+
+        // Hide the original approve button and the verification panel — the
+        // action is done.
+        btn.style.display = 'none';
+        const reportsPanel = document.getElementById('sap-q-reports');
+        if (reportsPanel) reportsPanel.style.display = 'none';
+
+        // Build the post-raise summary panel
+        const banner = document.createElement('section');
+        banner.className = 'panel';
+        banner.style.cssText = 'background: var(--amber-bg); border-left: 4px solid var(--amber); margin-top: 1rem;';
+
+        const lineCount = sapResult.line_count || '?';
+        const totalValue = sapResult.total_value || '?';
+        const currency = sapResult.currency || 'AUD';
+        const expectedDelivery = sapResult.expected_delivery_date || sapResult.promised_dispatch_date || '—';
+        const vendorName = sapResult.vendor_name || '';
+        const vendorId = sapResult.vendor_id || '';
+
+        let html =
+          '<h3 class="section-h-sub" style="margin-top:0;">' +
+          '✓ Purchase order created in SAP' +
+          '</h3>' +
+          '<div class="sap-describe-facts" style="margin: 0.6rem 0 1rem;">' +
+            '<div class="sap-describe-fact">' +
+              '<div class="sap-describe-fact-key">SAP document</div>' +
+              '<div class="sap-describe-fact-val" style="font-family:var(--font-mono);">' + sapDoc + '</div>' +
+            '</div>' +
+            '<div class="sap-describe-fact">' +
+              '<div class="sap-describe-fact-key">Vendor</div>' +
+              '<div class="sap-describe-fact-val">' + (vendorName || vendorId || '—') + '</div>' +
+            '</div>' +
+            '<div class="sap-describe-fact">' +
+              '<div class="sap-describe-fact-key">Lines</div>' +
+              '<div class="sap-describe-fact-val">' + lineCount + '</div>' +
+            '</div>' +
+            '<div class="sap-describe-fact">' +
+              '<div class="sap-describe-fact-key">Total value</div>' +
+              '<div class="sap-describe-fact-val">$' + totalValue + ' ' + currency + '</div>' +
+            '</div>' +
+            '<div class="sap-describe-fact">' +
+              '<div class="sap-describe-fact-key">Expected delivery</div>' +
+              '<div class="sap-describe-fact-val">' + expectedDelivery + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<p style="margin: 0 0 1rem; font-size: 0.9rem; color: var(--ink-soft);">' +
+            'The hub has posted this PO to SAP. The supplier email draft has been auto-generated ' +
+            'from the authoritative SAP data and is waiting in the Email Drafts queue for your review.' +
+          '</p>' +
+          '<div style="display:flex; gap:0.5rem; flex-wrap:wrap;">' +
+            '<a href="' + draftUrl + '" class="btn primary">Proceed to Draft Email →</a>';
+        if (link) {
+          html +=
+            '<a href="' + link + '" target="_blank" class="btn ghost">' +
+              'View ' + sapDoc + ' in SAP (ME23N) ↗' +
+            '</a>';
+        }
+        html +=
+            '<a href="/queue/purchase" class="btn ghost">Back to Purchase Creation</a>' +
+          '</div>';
+
+        banner.innerHTML = html;
+        document.querySelector('.panel:last-of-type').insertAdjacentElement('beforebegin', banner);
+        banner.scrollIntoView({behavior: 'smooth', block: 'center'});
+      } else {
+        alert('Failed: ' + (data.error || 'unknown'));
+        btn.disabled = false;
+        btn.textContent = 'Approve & raise in SAP';
+      }
+    } catch (err) {
+      alert('Network error: ' + err.message);
+      btn.disabled = false;
+      btn.textContent = 'Approve & raise in SAP';
+    }
+  });
+
+  // Refined query buttons — reuse the same /api/sap-queue-refined endpoint
+  document.querySelectorAll('.report-btn').forEach(b => {
+    b.addEventListener('click', async () => {
+      const kind = b.dataset.kind;
+      const itemId = document.getElementById('sap-q-reports').dataset.itemId;
+      const $r = document.getElementById('sap-q-result');
+      $r.style.display = 'block';
+      $r.innerHTML = '<div class="ask-sap-loading">Running ' + kind + '…</div>';
+      try {
+        const resp = await fetch('/api/sap-queue-refined', {
+          method: 'POST', headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({kind: kind, item_id: itemId}),
+        });
+        const data = await resp.json();
+        const esc = s => String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+        const results = data.results || [];
+        if (!results.length) {
+          $r.innerHTML = '<div class="ask-sap-loading">' + (data.note || 'No results.') + '</div>';
+          return;
+        }
+        let html = `<div class="ask-sap-answer"><strong>${esc(kind)} — ${results.length} snapshot(s)</strong></div>`;
+        for (const r of results) {
+          html += `
+            <div class="refined-snapshot">
+              <div class="refined-snapshot-subject">${esc(r.subject_label || '')}</div>
+              <div class="refined-snapshot-answer">${esc(r.answer || '(no answer)')}</div>
+            </div>`;
+        }
+        $r.innerHTML = html;
+      } catch (err) {
+        $r.innerHTML = '<div class="ask-sap-loading">Error: ' + err.message + '</div>';
+      }
+    });
+  });
+</script>
+{% endif %}
+
+{% endblock %}

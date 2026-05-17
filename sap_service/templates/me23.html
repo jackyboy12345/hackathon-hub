@@ -1,0 +1,224 @@
+{% extends "base.html" %}
+{% block title %}ME23N — Display Purchase Order{% endblock %}
+{% block content %}
+
+<div class="sap-easy-access">
+
+  <aside class="sap-tree">
+    <div class="sap-tree-header">SAP Menu</div>
+    <ul class="sap-tree-root">
+      <li class="sap-tree-folder open">
+        <span class="sap-tree-folder-label">▼ Favourites</span>
+        <ul>
+          {% for code, entry in catalogue.items() %}
+            <li class="sap-tree-leaf {% if transaction_code == code %}active{% endif %}">
+              <a href="/app/transaction/{{ code }}">
+                <span class="sap-tree-tcode">{{ code }}</span>
+                <span class="sap-tree-title">{{ entry.name }}</span>
+              </a>
+            </li>
+          {% endfor %}
+        </ul>
+      </li>
+      <li class="sap-tree-folder">
+        <span class="sap-tree-folder-label">▶ Logistics</span>
+      </li>
+      <li class="sap-tree-folder">
+        <span class="sap-tree-folder-label">▶ Sales and Distribution</span>
+      </li>
+      <li class="sap-tree-folder">
+        <span class="sap-tree-folder-label">▶ Materials Management</span>
+      </li>
+    </ul>
+  </aside>
+
+  <section class="sap-workarea">
+
+    {% if is_selection_screen %}
+      {# Selection screen — enter PO number #}
+      <div class="sap-workarea-header">
+        <div class="sap-workarea-tcode">{{ transaction_code }}</div>
+        <div class="sap-workarea-title">{{ title }} — Selection</div>
+      </div>
+
+      <form method="get" action="/app/transaction/ME23N" class="sap-selection-form">
+        <div class="sap-selection-fields">
+          <label><span>Purchase Order</span><input name="po_id" autocomplete="off" placeholder="e.g. PO00007821" autofocus></label>
+        </div>
+        <div class="sap-selection-actions">
+          <button type="submit" class="sap-btn-primary">Execute (F8)</button>
+        </div>
+        <p class="sap-selection-help">
+          Enter a purchase order number to display its header and line items.
+        </p>
+      </form>
+
+    {% elif po %}
+      {# Result screen — PO detail in ME22N layout #}
+
+      <div class="me23-titlebar">
+        <span class="me23-titlebar-icon">📄</span>
+        <span class="me23-titlebar-text">{{ po.doc_type }} <strong>{{ po.po_id }}</strong></span>
+      </div>
+
+      <div class="me23-toolbar">
+        <a href="/app/transaction/ME23N?_show_selection=1" class="me23-toolbar-btn">Document Overview On</a>
+        <span class="me23-toolbar-sep">|</span>
+        <span class="me23-toolbar-btn-disabled">Edit</span>
+        <span class="me23-toolbar-btn-disabled">Print Preview</span>
+        <span class="me23-toolbar-btn-disabled">Messages</span>
+        <span class="me23-toolbar-btn-disabled">Personal Setting</span>
+      </div>
+
+      <div class="me23-header-band">
+        <div class="me23-header-field">
+          <select disabled class="me23-field-select">
+            <option>{{ po.doc_type }}</option>
+          </select>
+        </div>
+        <div class="me23-header-field me23-field-po">
+          <input type="text" value="{{ po.po_id }}" readonly>
+        </div>
+        <div class="me23-header-field">
+          <span class="me23-field-label">Vendor</span>
+          <input type="text" value="{{ po.vendor_id or '—' }}" readonly class="me23-field-vendor-id">
+          <input type="text" value="{{ po.vendor_name }}" readonly class="me23-field-vendor-name">
+        </div>
+        <div class="me23-header-field">
+          <span class="me23-field-label">Doc. date</span>
+          <input type="text" value="{{ po.doc_date or '—' }}" readonly class="me23-field-date">
+        </div>
+      </div>
+
+      {# Vendor header tabs — Delivery/Invoice, Conditions, Texts, Partners, Status, Communication, Address #}
+      <div class="me23-header-tabs">
+        <span class="me23-header-tab active">Delivery/Invoice</span>
+        <span class="me23-header-tab">Conditions</span>
+        <span class="me23-header-tab">Texts</span>
+        <span class="me23-header-tab">Partners</span>
+        <span class="me23-header-tab">Status</span>
+        <span class="me23-header-tab">Communication</span>
+        <span class="me23-header-tab">Address</span>
+      </div>
+
+      {# Vendor header card — the active "Delivery/Invoice" pane #}
+      <div class="me23-header-card">
+        <div class="me23-card-row">
+          <div class="me23-card-field">
+            <span class="me23-card-label">Payment terms</span>
+            <input type="text" value="NET30" readonly class="me23-card-input me23-card-input-sm">
+          </div>
+          <div class="me23-card-field">
+            <span class="me23-card-label">Currency</span>
+            <input type="text" value="{{ po.currency }}" readonly class="me23-card-input me23-card-input-xs">
+          </div>
+          <div class="me23-card-field">
+            <span class="me23-card-label">Inco. terms</span>
+            <input type="text" value="FCA" readonly class="me23-card-input me23-card-input-xs">
+            <input type="text" value="Vendor's plant" readonly class="me23-card-input me23-card-input-md">
+          </div>
+        </div>
+        <div class="me23-card-row">
+          <div class="me23-card-field">
+            <span class="me23-card-label">Purch. group</span>
+            <input type="text" value="P01" readonly class="me23-card-input me23-card-input-xs">
+          </div>
+          <div class="me23-card-field">
+            <span class="me23-card-label">Purch. org.</span>
+            <input type="text" value="1000" readonly class="me23-card-input me23-card-input-xs">
+          </div>
+          <div class="me23-card-field">
+            <span class="me23-card-label">Company code</span>
+            <input type="text" value="1000" readonly class="me23-card-input me23-card-input-xs">
+          </div>
+          <div class="me23-card-field">
+            <span class="me23-card-label">Status</span>
+            <input type="text" value="{{ po.status }}" readonly class="me23-card-input me23-card-input-sm">
+          </div>
+        </div>
+      </div>
+
+      {# Item overview tab strip — separates header from line items #}
+      <div class="me23-item-tabs">
+        <span class="me23-item-tab active">Item Overview</span>
+        <span class="me23-item-tab-disabled">Item Detail</span>
+      </div>
+
+      <div class="me23-line-table-wrap">
+        <table class="me23-line-table">
+          <thead>
+            <tr>
+              <th class="me23-col-s">S</th>
+              <th class="me23-col-itm">Itm</th>
+              <th class="me23-col-a">A</th>
+              <th class="me23-col-i">I</th>
+              <th class="me23-col-material">Material</th>
+              <th class="me23-col-short">Short Text</th>
+              <th class="me23-col-qty">PO Quantity</th>
+              <th class="me23-col-o">O.</th>
+              <th class="me23-col-date">Delv. Date</th>
+              <th class="me23-col-price">Net Price</th>
+              <th class="me23-col-cu">Cu.</th>
+              <th class="me23-col-per">Per</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for li in po.line_items %}
+              <tr>
+                <td class="me23-col-s">{{ li.status }}</td>
+                <td class="me23-col-itm">{{ li.line_no }}</td>
+                <td class="me23-col-a"></td>
+                <td class="me23-col-i"></td>
+                <td class="me23-col-material">
+                  <a href="/app/transaction/MD04?material_id_filter={{ li.material_id }}">{{ li.material_id }}</a>
+                </td>
+                <td class="me23-col-short">{{ li.short_text }}</td>
+                <td class="me23-col-qty">{{ li.quantity }} EA</td>
+                <td class="me23-col-o">D</td>
+                <td class="me23-col-date">{{ li.delivery_date }}</td>
+                <td class="me23-col-price">{{ "{:,.2f}".format(li.net_price | float) }}</td>
+                <td class="me23-col-cu">{{ li.currency }}</td>
+                <td class="me23-col-per">{{ li.per }}</td>
+              </tr>
+            {% endfor %}
+            {# Pad with blank rows so the grid looks like real SAP #}
+            {% for _ in range(8 - (po.line_items | length)) %}
+              <tr class="me23-blank-row">
+                <td colspan="12">&nbsp;</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="me23-footer">
+        <div class="me23-footer-summary">
+          <span><strong>Total:</strong> {{ po.total_value }} {{ po.currency }}</span>
+          <span class="me23-footer-sep">·</span>
+          <span><strong>Status:</strong> {{ po.status }}</span>
+          <span class="me23-footer-sep">·</span>
+          <span>{{ po.line_items | length }} line(s)</span>
+        </div>
+        <div class="me23-footer-actions">
+          <a href="?po_id={{ po.po_id }}{% if hub_case_id %}&hub_case_id={{ hub_case_id }}{% endif %}" class="sap-btn-secondary"><span class="sap-btn-export-icon">↻</span> Refresh</a>
+          <a href="/app/transaction/ME23N?_show_selection=1" class="sap-btn-secondary">Open another PO</a>
+          {% if hub_case_id %}
+            <a href="http://localhost:8000/case/{{ hub_case_id }}" target="_blank" class="sap-btn-hub" title="View the hub case that produced this change">
+              ◢ View hub case {{ hub_case_id[:8] }}
+            </a>
+          {% endif %}
+        </div>
+      </div>
+
+    {% else %}
+      <div class="me23-not-found">
+        <h3>PO {{ po_id_input }} not found</h3>
+        <p>Check the PO number and try again.</p>
+        <a href="/app/transaction/ME23N?_show_selection=1" class="sap-btn-secondary">Back to selection</a>
+      </div>
+    {% endif %}
+
+  </section>
+</div>
+
+{% endblock %}

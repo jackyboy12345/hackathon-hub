@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Inbox{% endblock %}
+{% block content %}
+
+<section class="queue-overview">
+  <a href="/queue/sap" class="queue-tile">
+    <div class="queue-tile-name">SAP Queue</div>
+    <div class="queue-tile-count">{{ queue_counts.get('sap', {}).get('pending', 0) }}</div>
+    <div class="queue-tile-meta">pending · {{ queue_counts.get('sap', {}).get('completed', 0) }} completed</div>
+  </a>
+  <a href="/queue/human" class="queue-tile">
+    <div class="queue-tile-name">Human Queue</div>
+    <div class="queue-tile-count">{{ queue_counts.get('human', {}).get('pending', 0) }}</div>
+    <div class="queue-tile-meta">pending · {{ queue_counts.get('human', {}).get('completed', 0) }} completed</div>
+  </a>
+  <a href="/queue/email" class="queue-tile">
+    <div class="queue-tile-name">Email Drafts</div>
+    <div class="queue-tile-count">{{ queue_counts.get('email_draft', {}).get('pending', 0) }}</div>
+    <div class="queue-tile-meta">pending · {{ queue_counts.get('email_draft', {}).get('completed', 0) }} sent</div>
+  </a>
+</section>
+
+<section class="grid-2">
+
+  <div class="panel">
+    <h2 class="section-h">Inbound</h2>
+    <p class="lede">Paste an email or pick a sample. The hub will parse, enrich
+    with SAP data, evaluate against policy, and spawn work items across the
+    three queues.</p>
+
+    <details class="samples-detail">
+      <summary>Sample emails</summary>
+      <ol class="samples">
+        {% for s in samples %}
+          <li>
+            <button type="button" class="sample-btn {% if s.intake_type == 'sales' %}sample-btn-sales{% endif %}" data-idx="{{ loop.index0 }}">
+              {% if s.intake_type == 'sales' %}<span class="sample-tag sale-tag">SALES</span>{% endif %}
+              <strong>{{ s.label }}</strong>
+              <span class="sample-summary">{{ s.summary }}</span>
+            </button>
+          </li>
+        {% endfor %}
+      </ol>
+    </details>
+
+    <textarea id="email-body" placeholder="Paste an email here..." rows="14"></textarea>
+
+    <div class="actions-row">
+      <button id="process-btn" class="btn primary">Process through Hub</button>
+      <button id="reset-btn" class="btn ghost">Reset demo data</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2 class="section-h">Pipeline</h2>
+    <div id="pipeline">
+      <p class="empty-state">Process an email to see it move through the hub.</p>
+    </div>
+  </div>
+
+</section>
+
+<script id="samples-data" type="application/json">{{ samples|tojson }}</script>
+
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/inbox.js"></script>
+{% endblock %}

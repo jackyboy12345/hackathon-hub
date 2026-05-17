@@ -1,0 +1,295 @@
+{% extends "base.html" %}
+{% block title %}SAP Action{% endblock %}
+{% block content %}
+
+<header class="page-header">
+  <a href="/queue/sap" class="back-link">← Back to SAP Queue</a>
+  <h2 class="section-h">
+    {% if describe %}<span style="margin-right:0.4rem;">{{ describe.icon }}</span>{{ describe.title }}{% else %}{{ item.kind }}{% endif %}
+  </h2>
+  <p class="lede">
+    Case <a href="/case/{{ item.case_id }}" style="font-family:var(--font-mono);">{{ item.case_id[:8] }}</a>
+    · created {{ item.created_at[:19] }}
+    · <span class="wi-status {{ item.status }}">{{ item.status.replace('_', ' ') }}</span>
+  </p>
+</header>
+
+{# v2.16 — Human-readable description card #}
+{% if describe %}
+<section class="panel sap-describe">
+  <div class="sap-describe-summary">{{ describe.summary }}</div>
+  {% if describe.key_facts %}
+  <div class="sap-describe-facts">
+    {% for k, v in describe.key_facts %}
+    <div class="sap-describe-fact">
+      <div class="sap-describe-fact-key">{{ k }}</div>
+      <div class="sap-describe-fact-val">{{ v }}</div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="panel">
+  <h3 class="section-h-sub">Action details</h3>
+
+  {% if item.kind == 'sap.write.create_pr' %}
+    <div class="facts">
+      <div><div class="fact-key">Document type</div><div class="fact-val">{{ item.payload.document_type }}</div></div>
+      <div><div class="fact-key">Requester</div><div class="fact-val">{{ item.payload.requester_id }}</div></div>
+      <div><div class="fact-key">Cost centre</div><div class="fact-val">{{ item.payload.cost_center or '—' }}</div></div>
+    </div>
+    <table class="sap-table">
+      <thead><tr><th>Material</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Price</th><th>Vendor</th><th>Delivery</th></tr></thead>
+      <tbody>
+      {% for it in item.payload.get('items', []) %}
+        <tr>
+          <td>{{ it.material_text }}</td>
+          <td class="num">{{ it.quantity }}</td>
+          <td>{{ it.unit }}</td>
+          <td class="num">{{ it.net_price }} {{ it.currency }}</td>
+          <td>{{ it.vendor_id or '—' }}</td>
+          <td>{{ it.delivery_date }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <p class="muted">{{ item.payload.header_note }}</p>
+  {% elif item.kind == 'sap.write.update_po_date' %}
+    <div class="facts">
+      <div><div class="fact-key">Purchase Order</div><div class="fact-val">{{ item.payload.po_id }}</div></div>
+      <div><div class="fact-key">Line(s)</div><div class="fact-val">{{ item.payload.line_nos or item.payload.line_no }}</div></div>
+      <div><div class="fact-key">New delivery date</div><div class="fact-val">{{ item.payload.new_date }}</div></div>
+    </div>
+    <p class="muted">Reason: {{ item.payload.reason }}</p>
+  {% elif item.kind == 'sap.write.update_material_price' %}
+    <div class="facts">
+      <div><div class="fact-key">Material</div><div class="fact-val">{{ item.payload.material_id }}</div></div>
+      <div><div class="fact-key">New price</div><div class="fact-val">{{ item.payload.new_price }} {{ item.payload.currency }}</div></div>
+      <div><div class="fact-key">Valid from</div><div class="fact-val">{{ item.payload.valid_from }}</div></div>
+    </div>
+    <p class="muted">Reason: {{ item.payload.reason }}</p>
+  {% elif item.kind == 'sap.write.update_material_lead_time' %}
+    <div class="facts">
+      <div><div class="fact-key">Material</div><div class="fact-val">{{ item.payload.material_id }}</div></div>
+      <div><div class="fact-key">New lead time</div><div class="fact-val">{{ item.payload.new_lead_time_days }} days</div></div>
+      {% if item.payload.delta_days %}<div><div class="fact-key">Change</div><div class="fact-val">+{{ item.payload.delta_days }} days</div></div>{% endif %}
+    </div>
+    <p class="muted">Reason: {{ item.payload.reason }}</p>
+  {% elif item.kind == 'sap.write.create_sales_order' %}
+    <div class="facts">
+      <div><div class="fact-key">Customer</div><div class="fact-val">{{ item.payload.customer_name or '—' }} <span class="muted">({{ item.payload.customer_id }})</span></div></div>
+      <div><div class="fact-key">Customer PO ref</div><div class="fact-val">{{ item.payload.customer_po_reference or '—' }}</div></div>
+      <div><div class="fact-key">ETA</div><div class="fact-val">{{ item.payload.promised_dispatch_date or '—' }}</div></div>
+    </div>
+    <table class="sap-table">
+      <thead><tr><th>Material</th><th>Description</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Line total</th></tr></thead>
+      <tbody>
+      {% for it in item.payload.get('items', []) %}
+        <tr>
+          <td>{{ it.material_id or '—' }}</td>
+          <td>{{ it.description }}</td>
+          <td class="num">{{ it.quantity }}</td>
+          <td class="num">${{ it.unit_price }} {{ it.currency }}</td>
+          <td class="num">${{ "%.2f"|format((it.quantity|int) * (it.unit_price|float)) }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <details>
+      <summary class="muted" style="cursor:pointer;">Show technical payload</summary>
+      <pre>{{ item.payload | tojson(indent=2) }}</pre>
+    </details>
+  {% endif %}
+
+  {# Always show the raw payload in a collapsible — for techies / debugging #}
+  {% if item.kind in ['sap.write.create_pr', 'sap.write.update_po_date', 'sap.write.update_material_price', 'sap.write.update_material_lead_time', 'sap.write.create_sales_order'] %}
+    <details style="margin-top: 0.8rem;">
+      <summary class="muted" style="cursor:pointer; font-size: 0.78rem;">▸ Show technical payload</summary>
+      <pre style="font-size: 0.72rem; margin-top: 0.5rem;">{{ item.payload | tojson(indent=2) }}</pre>
+    </details>
+  {% endif %}
+
+  {% if item.status == 'pending' %}
+    <div class="actions-row" style="margin-top: 1.5rem;">
+      <button id="execute-btn" class="btn primary" data-item-id="{{ item.item_id }}">
+        Approve & execute in SAP
+      </button>
+      <a href="/queue/sap" class="btn ghost">Back to queue</a>
+    </div>
+  {% elif item.status == 'completed' %}
+    <div class="enrichment" style="margin-top: 1.5rem;">
+      <div class="enrichment-title">Posted to SAP</div>
+      <div class="enrichment-summary">{{ item.result.get('message', 'Completed.') }}</div>
+      <p class="muted" style="margin: 0;">SAP document ID: <strong>{{ item.result.get('sap_document_id', '—') }}</strong></p>
+    </div>
+  {% elif item.status == 'failed' %}
+    <div class="enrichment" style="margin-top: 1.5rem; border-color: var(--crimson); background: var(--crimson-bg);">
+      <div class="enrichment-title" style="color: var(--crimson);">Failed</div>
+      <p style="margin: 0;">{{ item.result.get('message', 'Unknown error.') }}</p>
+    </div>
+  {% endif %}
+</section>
+
+{% if item.status == 'pending' %}
+<section class="reports-panel" id="sap-q-reports" data-item-id="{{ item.item_id }}" data-kind="{{ item.kind }}">
+  <div class="reports-panel-title">Pre-approval verification — case-aware checks</div>
+  <p class="muted" style="font-size: 0.85rem; margin: 0 0 0.7rem;">
+    Refined queries scoped to the materials and vendor on this work item.
+    No raw data dumps — each result is a focused snapshot you can act on.
+    Every run is audited.
+  </p>
+  <div class="report-buttons">
+    <button class="report-btn" data-kind="vendor_open_pos">
+      <span class="code">vendor_open_pos</span><span class="name">Other open POs with this vendor</span>
+    </button>
+    <button class="report-btn" data-kind="stock_check">
+      <span class="code">stock_check</span><span class="name">Stock on hand — per material on this PR</span>
+    </button>
+    <button class="report-btn" data-kind="recent_sales">
+      <span class="code">recent_sales</span><span class="name">Recent sales — per material on this PR</span>
+    </button>
+  </div>
+  <div id="sap-q-result" style="display: none;"></div>
+</section>
+{% endif %}
+
+<section class="panel">
+  <h3 class="section-h-sub">Audit</h3>
+  <p class="muted">
+    Every action on this item is recorded. View the
+    <a href="/audit/case/{{ item.case_id }}">audit trail for this case</a>.
+  </p>
+</section>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+const btn = document.getElementById('execute-btn');
+if (btn) {
+  btn.addEventListener('click', async () => {
+    const itemId = btn.dataset.itemId;
+    btn.classList.add('executing');
+    btn.textContent = 'Posting to SAP…';
+    // Tiny delay so the animation reads visibly even when the call is fast
+    await new Promise(r => setTimeout(r, 700));
+    try {
+      const resp = await fetch(`/api/work/${itemId}/sap-execute`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approved_by: 'demo' }),
+      });
+      const data = await resp.json();
+      if (data.ok && data.status === 'completed') {
+        btn.classList.remove('executing');
+        btn.classList.add('success');
+        btn.textContent = '✓ Posted — ' + (data.sap_result.sap_document_id || 'OK');
+        setTimeout(() => location.reload(), 1200);
+      } else {
+        btn.classList.remove('executing');
+        btn.textContent = 'Failed — try again';
+        btn.style.background = 'var(--crimson)';
+        alert('SAP error: ' + (data.error || data.sap_result?.message || 'unknown'));
+      }
+    } catch (e) {
+      btn.classList.remove('executing');
+      btn.textContent = 'Network error';
+      alert(e.message);
+    }
+  });
+}
+
+// ============================================================
+// Pre-approval verification — refined queries (v2.12)
+// Each button maps to a kind from the refined catalogue. Backend
+// returns a list of per-material/per-vendor refined results which we
+// stack vertically, each with its own metrics tiles + sample rows.
+// ============================================================
+const sapQPanel = document.getElementById('sap-q-reports');
+if (sapQPanel) {
+  const sapQResult = document.getElementById('sap-q-result');
+  const itemId = sapQPanel.dataset.itemId;
+
+  document.querySelectorAll('#sap-q-reports .report-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const kind = btn.dataset.kind;
+      const label = btn.querySelector('.name').textContent;
+      sapQResult.style.display = 'block';
+      sapQResult.innerHTML = '<div class="report-loading">Running refined query: ' + escapeHtml(kind) + '…</div>';
+      try {
+        const resp = await fetch('/api/sap-queue-refined', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ kind, item_id: itemId }),
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || 'Query failed');
+        renderRefinedResults(data, kind, label);
+      } catch (e) {
+        sapQResult.innerHTML = '<div class="report-loading">Error: ' + escapeHtml(e.message) + '</div>';
+      }
+    });
+  });
+
+  function renderRefinedResults(data, kind, label) {
+    const results = data.results || [];
+    if (!results.length) {
+      sapQResult.innerHTML = '<div class="report-loading">No materials or vendor on this work item to query.</div>';
+      return;
+    }
+    const headerHtml = `
+      <div class="report-result-header">
+        <span class="info">${escapeHtml(label)} — ${results.length} refined snapshot(s)</span>
+      </div>`;
+    const blocks = results.map(r => renderSingleResult(r)).join('');
+    sapQResult.innerHTML = headerHtml + blocks;
+  }
+
+  function renderSingleResult(r) {
+    const subjectLabel = r.subject_label || '';
+    const metrics = r.metrics || {};
+    const metricsHtml = Object.keys(metrics).length
+      ? `<div class="ask-sap-metrics">${
+          Object.entries(metrics).map(([k, v]) =>
+            `<div class="ask-sap-metric"><div class="ask-sap-metric-value">${escapeHtml(String(v))}</div><div class="ask-sap-metric-label">${escapeHtml(k)}</div></div>`
+          ).join('')
+        }</div>`
+      : '';
+    const rows = r.sample_rows || [];
+    const cols = r.sample_columns || [];
+    const visibleRows = rows.slice(0, 10);
+    let tableHtml = '';
+    if (visibleRows.length && cols.length) {
+      const thead = cols.map(([_, lbl]) => `<th>${escapeHtml(lbl)}</th>`).join('');
+      const tbody = visibleRows.map(row => {
+        const cells = cols.map(([key, _]) => {
+          const v = row[key];
+          return '<td>' + (v === null || v === undefined || v === '' ? '&mdash;' : escapeHtml(String(v))) + '</td>';
+        }).join('');
+        return `<tr>${cells}</tr>`;
+      }).join('');
+      const more = rows.length > 10
+        ? `<p class="muted" style="padding: 0.4rem 0.7rem; font-size: 0.7rem;">Showing 10 of ${rows.length}.</p>`
+        : '';
+      tableHtml = `<div style="overflow:auto; margin-top:0.6rem;"><table class="sap-grid"><thead><tr>${thead}</tr></thead><tbody>${tbody}</tbody></table></div>${more}`;
+    }
+    return `
+      <div class="refined-snapshot">
+        ${subjectLabel ? `<div class="refined-snapshot-subject">${escapeHtml(subjectLabel)}</div>` : ''}
+        <div class="refined-snapshot-answer">${escapeHtml(r.answer || '(no answer)')}</div>
+        ${metricsHtml}
+        ${tableHtml}
+      </div>`;
+  }
+
+  function escapeHtml(s) {
+    return String(s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+}
+</script>
+{% endblock %}

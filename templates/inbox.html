@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Inbox{% endblock %}
+{% block content %}
+
+<div class="inbox-shell">
+
+  <header class="inbox-header">
+    <div>
+      <h1 class="inbox-title">Procurement Inbox</h1>
+      <div class="inbox-sub">
+        <span id="ib-counter-unread">— unread</span>
+        ·
+        <span id="ib-counter-review">— in review</span>
+        ·
+        <span id="ib-counter-processed">— processed</span>
+      </div>
+    </div>
+    <div class="inbox-tools">
+      <div class="inbox-filter">
+        <button class="ib-filter-btn active" data-filter="all">All</button>
+        <button class="ib-filter-btn" data-filter="unread">Unread</button>
+        <button class="ib-filter-btn" data-filter="in_review">In review</button>
+        <button class="ib-filter-btn" data-filter="processed">Processed</button>
+      </div>
+      <button class="ib-btn ib-btn-ghost" id="ib-refresh">↻ Refresh</button>
+      <button class="ib-btn ib-btn-ghost" id="ib-reset">Reset demo data</button>
+    </div>
+  </header>
+
+  <div class="inbox-body">
+    <aside class="inbox-list" id="ib-list">
+      <div class="ib-list-loading">Loading inbox…</div>
+    </aside>
+
+    <section class="inbox-preview" id="ib-preview">
+      <div class="ib-preview-empty">
+        <div class="ib-preview-empty-icon">✉</div>
+        <div class="ib-preview-empty-text">Select an email from the list to preview and action.</div>
+      </div>
+    </section>
+  </div>
+
+</div>
+
+<script src="/static/js/inbox_v2.js"></script>
+
+{% endblock %}

@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Purchase Creation Queue{% endblock %}
+{% block content %}
+
+<header class="page-header">
+  <h2 class="section-h">Purchase Creation</h2>
+  <p class="lede">PR/PO creation requests awaiting approval. Each item lets you verify stock and lead time before raising the document in SAP. After approval, the hub auto-drafts the supplier email with the PR/PO content pulled from SAP.</p>
+  <div class="queue-filter">
+    <a href="?show=pending" class="{% if show == 'pending' %}active{% endif %}">Pending ({{ queue_pending_count }})</a>
+    <a href="?show=completed" class="{% if show == 'completed' %}active{% endif %}">Completed ({{ queue_completed_count }})</a>
+    <a href="?show=all" class="{% if show == 'all' %}active{% endif %}">All</a>
+  </div>
+</header>
+
+{% if items %}
+<div class="workitem-cards">
+  {% for w in items %}
+    {% set d = w.describe or {} %}
+    <a href="/queue/purchase/{{ w.item_id }}" class="workitem-card workitem-card-{{ w.status }}">
+      <div class="workitem-card-icon">{{ d.icon or '📋' }}</div>
+      <div class="workitem-card-body">
+        <div class="workitem-card-title">{{ d.title or w.kind }}</div>
+        <div class="workitem-card-summary">{{ d.summary or '' }}</div>
+        <div class="workitem-card-meta">
+          case <code>{{ w.case_id[:8] }}</code>
+          · {{ w.created_at[:19].replace('T', ' ') }}
+        </div>
+      </div>
+      <div class="workitem-card-right">
+        <span class="wi-status {{ w.status }}">{{ w.status.replace('_', ' ') }}</span>
+      </div>
+    </a>
+  {% endfor %}
+</div>
+{% else %}
+{% if show == 'completed' %}
+<p class="empty-state">No completed PR/PO creation requests yet. Items appear here once you've approved and raised them in SAP from the Pending tab.</p>
+{% elif show == 'all' %}
+<p class="empty-state">No PR/PO creation requests have been spawned on this hub yet.</p>
+{% else %}
+<p class="empty-state">No PR/PO creation requests pending. New ones appear here when:
+<br>• A procurement_request email is processed
+<br>• A supplier amendment surfaces materials with active SOs/PRs lacking live POs (orphan detection)</p>
+{% endif %}
+{% endif %}
+
+{% endblock %}

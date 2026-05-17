@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}SAP Easy Access{% endblock %}
+{% block content %}
+
+<div class="sap-easy-access">
+
+  <aside class="sap-tree">
+    <div class="sap-tree-header">SAP Menu</div>
+    <ul class="sap-tree-root">
+      <li class="sap-tree-folder open">
+        <span class="sap-tree-folder-label">▼ Favourites</span>
+        <ul>
+          {% for code, entry in catalogue.items() %}
+            <li class="sap-tree-leaf {% if transaction_code == code %}active{% endif %}">
+              <a href="/app/transaction/{{ code }}">
+                <span class="sap-tree-tcode">{{ code }}</span>
+                <span class="sap-tree-title">{{ entry.name }}</span>
+              </a>
+            </li>
+          {% endfor %}
+        </ul>
+      </li>
+      <li class="sap-tree-folder">
+        <span class="sap-tree-folder-label">▶ Logistics</span>
+      </li>
+      <li class="sap-tree-folder">
+        <span class="sap-tree-folder-label">▶ Sales and Distribution</span>
+      </li>
+      <li class="sap-tree-folder">
+        <span class="sap-tree-folder-label">▶ Materials Management</span>
+      </li>
+      <li class="sap-tree-folder">
+        <span class="sap-tree-folder-label">▶ Production</span>
+      </li>
+    </ul>
+  </aside>
+
+  <section class="sap-workarea">
+    {% if not transaction_code or transaction_code == 'HOME' %}
+      <div class="sap-workarea-header">
+        <div class="sap-workarea-tcode">SAP Easy Access</div>
+        <div class="sap-workarea-title">Welcome — User: {{ session_user }}</div>
+      </div>
+
+      <div class="sap-home-tiles">
+        <div class="sap-home-tile-row">
+          <div class="sap-home-stat">
+            <div class="sap-home-stat-value">{{ stats.materials }}</div>
+            <div class="sap-home-stat-label">Materials in master</div>
+          </div>
+          <div class="sap-home-stat">
+            <div class="sap-home-stat-value">{{ stats.vendors }}</div>
+            <div class="sap-home-stat-label">Vendors</div>
+          </div>
+          <div class="sap-home-stat">
+            <div class="sap-home-stat-value">{{ stats.customers }}</div>
+            <div class="sap-home-stat-label">Customers</div>
+          </div>
+          <div class="sap-home-stat">
+            <div class="sap-home-stat-value">{{ stats.purchase_orders }}</div>
+            <div class="sap-home-stat-label">Purchase orders</div>
+          </div>
+          <div class="sap-home-stat">
+            <div class="sap-home-stat-value">{{ stats.sales_orders }}</div>
+            <div class="sap-home-stat-label">Sales orders</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="sap-section">
+        <div class="sap-section-title">Quick access</div>
+        <p class="sap-section-lede">Open a transaction below or pick from the menu tree.</p>
+
+        <table class="sap-tcode-table">
+          <thead>
+            <tr><th>T-Code</th><th>Title</th><th>Description</th><th></th></tr>
+          </thead>
+          <tbody>
+            {% for code, entry in catalogue.items() %}
+              <tr>
+                <td><a href="/app/transaction/{{ code }}" class="sap-tcode-link">{{ code }}</a></td>
+                <td>{{ entry.name }}</td>
+                <td class="sap-tcode-desc">{{ entry.description }}</td>
+                <td><a href="/app/transaction/{{ code }}" class="sap-action-link">Open ›</a></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="sap-section">
+        <div class="sap-section-title">System status</div>
+        <table class="sap-keyval-table">
+          <tr><td>System</td><td>FAN PROD · 100 · EN</td></tr>
+          <tr><td>User</td><td>{{ session_user }}</td></tr>
+          <tr><td>Data version</td><td>{{ data_version }}</td></tr>
+          <tr><td>Service</td><td>localhost:8001</td></tr>
+          <tr><td>Documents posted today</td><td>{{ stats.documents_posted }}</td></tr>
+        </table>
+      </div>
+    {% endif %}
+  </section>
+
+</div>
+
+{% endblock %}

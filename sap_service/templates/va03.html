@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% block title %}VA03 — Display Sales Order{% endblock %}
+{% block content %}
+
+<div class="sap-easy-access">
+
+  <aside class="sap-tree">
+    <div class="sap-tree-header">SAP Menu</div>
+    <ul class="sap-tree-root">
+      <li class="sap-tree-folder open">
+        <span class="sap-tree-folder-label">▼ Favourites</span>
+        <ul>
+          {% for code, entry in catalogue.items() %}
+            <li class="sap-tree-leaf {% if transaction_code == code %}active{% endif %}">
+              <a href="/app/transaction/{{ code }}">
+                <span class="sap-tree-tcode">{{ code }}</span>
+                <span class="sap-tree-title">{{ entry.name }}</span>
+              </a>
+            </li>
+          {% endfor %}
+        </ul>
+      </li>
+      <li class="sap-tree-folder">
+        <span class="sap-tree-folder-label">▶ Sales and Distribution</span>
+      </li>
+    </ul>
+  </aside>
+
+  <section class="sap-workarea">
+
+    {% if is_selection_screen %}
+      <div class="sap-workarea-header">
+        <div class="sap-workarea-tcode">{{ transaction_code }}</div>
+        <div class="sap-workarea-title">{{ title }} — Selection</div>
+      </div>
+
+      {% if not_found %}
+        <div class="sap-banner sap-banner-warn">
+          Sales order <strong>{{ not_found }}</strong> not found.
+        </div>
+      {% endif %}
+
+      <form method="get" action="/app/transaction/VA03" class="sap-selection-form">
+        <div class="sap-selection-fields">
+          <label><span>Sales Order</span><input name="so_id" autocomplete="off" placeholder="e.g. SO04500285" autofocus></label>
+        </div>
+        <div class="sap-selection-actions">
+          <button type="submit" class="sap-btn-primary">Execute (F8)</button>
+        </div>
+      </form>
+
+      {% if recent_sos %}
+      <div class="sap-section">
+        <div class="sap-section-title">Recently created sales orders</div>
+        <table class="sap-grid">
+          <thead><tr><th>SO #</th><th>Customer</th><th>Date</th><th>Status</th><th>Total</th></tr></thead>
+          <tbody>
+            {% for s in recent_sos %}
+            <tr>
+              <td><a href="/app/transaction/VA03?so_id={{ s.so_id }}">{{ s.so_id }}</a></td>
+              <td>{{ s.customer_name }} ({{ s.customer_id }})</td>
+              <td>{{ s.doc_date }}</td>
+              <td>{{ s.status }}</td>
+              <td>${{ s.total_value }} {{ s.currency }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+
+    {% else %}
+      {# Detail view #}
+      <div class="sap-workarea-header">
+        <div class="sap-workarea-tcode">{{ transaction_code }}</div>
+        <div class="sap-workarea-title">{{ title }} — {{ so.so_id }}</div>
+        {% if hub_case_id %}
+        <div class="sap-workarea-side">
+          ← from hub case <code>{{ hub_case_id[:8] }}</code>
+        </div>
+        {% endif %}
+      </div>
+
+      {# Header card #}
+      <div class="sap-card">
+        <div class="sap-card-row">
+          <div class="sap-field"><label>Sales Order</label><div class="sap-field-val sap-field-strong">{{ so.so_id }}</div></div>
+          <div class="sap-field"><label>Doc. Type</label><div class="sap-field-val">{{ so.doc_type }}</div></div>
+          <div class="sap-field"><label>Doc. Date</label><div class="sap-field-val">{{ so.doc_date }}</div></div>
+          <div class="sap-field"><label>Status</label><div class="sap-field-val sap-status-{{ so.status|lower }}">{{ so.status }}</div></div>
+        </div>
+        <div class="sap-card-row">
+          <div class="sap-field"><label>Sold-to</label><div class="sap-field-val">{{ so.customer_name }} <span class="muted">({{ so.customer_id }})</span></div></div>
+          <div class="sap-field"><label>Customer PO Ref</label><div class="sap-field-val">{{ so.customer_po_reference or "—" }}</div></div>
+          <div class="sap-field"><label>Req. Delivery</label><div class="sap-field-val">{{ so.requested_delivery_date or "—" }}</div></div>
+          <div class="sap-field"><label>Promised Dispatch</label><div class="sap-field-val sap-field-strong">{{ so.promised_dispatch_date or "—" }}</div></div>
+        </div>
+        <div class="sap-card-row">
+          <div class="sap-field" style="grid-column: 1/-1;"><label>Total Value</label><div class="sap-field-val sap-field-strong">${{ so.total_value }} {{ so.currency }}</div></div>
+        </div>
+        {% if so.notes %}
+        <div class="sap-card-row">
+          <div class="sap-field" style="grid-column: 1/-1;"><label>Notes</label><div class="sap-field-val">{{ so.notes }}</div></div>
+        </div>
+        {% endif %}
+      </div>
+
+      <div class="sap-section">
+        <div class="sap-section-title">Item Overview · {{ so.line_items|length }} line(s)</div>
+        <table class="sap-grid">
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>Material</th>
+              <th>Description</th>
+              <th>Qty</th>
+              <th>Unit</th>
+              <th>Unit Price</th>
+              <th>Line Total</th>
+              <th>Promised</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for li in so.line_items %}
+            <tr>
+              <td>{{ li.line_no }}</td>
+              <td><a href="/app/transaction/MD04?material_id={{ li.material_id }}">{{ li.material_id }}</a></td>
+              <td>{{ li.description }}</td>
+              <td>{{ li.quantity }}</td>
+              <td>{{ li.unit }}</td>
+              <td>${{ li.unit_price }}</td>
+              <td>${{ li.line_total }}</td>
+              <td>{{ li.promised_date or "—" }}</td>
+              <td>{% if li.back_order %}<span class="sap-status-backorder">BACK-ORDER</span>{% else %}{{ li.delivery_status }}{% endif %}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+    {% endif %}
+
+  </section>
+</div>
+
+{% endblock %}

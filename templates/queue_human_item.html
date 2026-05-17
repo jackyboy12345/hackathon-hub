@@ -1,0 +1,568 @@
+{% extends "base.html" %}
+{% block title %}Human Review{% endblock %}
+{% block content %}
+
+{% set parsed = item.payload.get('parsed_email', {}) %}
+{% set ev = item.payload.get('policy_evaluation', {}) %}
+{% set enr = item.payload.get('enrichment', {}) %}
+{% set ec = item.payload.get('email_context', {}) %}
+{% set brief = item.payload.get('brief', {}) %}
+{% set auto_so_id = item.payload.get('auto_created_so_id') %}
+{% set fulfil = item.payload.get('fulfilment_plan') %}
+
+<header class="page-header">
+  <a href="/queue/human" class="back-link">← Back to Human Queue</a>
+  <h2 class="section-h">{{ brief.get('headline') or parsed.get('raw_summary') }}</h2>
+  <p class="lede">
+    Case <a href="/case/{{ item.case_id }}" style="font-family:var(--font-mono);">{{ item.case_id[:8] }}</a>
+    · {{ parsed.get('intent') }}
+    · <span class="wi-status {{ item.status }}">{{ item.status.replace('_', ' ') }}</span>
+  </p>
+</header>
+
+{# v2.17 — SO Confirmation banner: SO has already been auto-created in SAP #}
+{% if auto_so_id %}
+<section class="panel so-confirm-banner">
+  <div class="so-confirm-title">
+    <span class="so-confirm-icon">🧾</span>
+    Sales order auto-created in SAP — <strong>{{ auto_so_id }}</strong>
+  </div>
+  <div class="so-confirm-rationale">
+    The customer placed this order via our online portal using our pricing and
+    lead times. The agent issued the SO immediately to honour that commitment.
+    Your job: <strong>verify the fulfilment plan below and confirm</strong>.
+  </div>
+  <a href="http://localhost:8001/app/transaction/VA03?so_id={{ auto_so_id }}&hub_case_id={{ item.case_id }}"
+     target="_blank" class="btn ghost" style="font-size:0.78rem; padding:0.4rem 0.7rem;">
+    View {{ auto_so_id }} in SAP (VA03) ↗
+  </a>
+</section>
+{% endif %}
+
+{# v2.17 — Fulfilment plan: per-line stock status + supplier-grouped POs needed #}
+{% if fulfil %}
+<section class="panel fulfilment-plan">
+  <div class="fulfilment-title">
+    Fulfilment plan
+    <span class="fulfilment-status fulfilment-status-{{ fulfil.order_status }}">
+      {% if fulfil.order_status == 'ready_to_ship' %}✓ READY TO SHIP{% elif fulfil.order_status == 'waiting_on_po' %}⏳ WAITING ON PO{% elif fulfil.order_status == 'partial_shipping' %}↪ PARTIAL SHIPPING{% else %}{{ fulfil.order_status }}{% endif %}
+    </span>
+    {% if fulfil.ship_in_full %}
+      <span class="fulfilment-ship-mode">Ship-in-full · whole order waits for slowest line</span>
+    {% endif %}
+  </div>
+
+  <div class="fulfilment-dispatch">
+    ETA:&nbsp;<strong>{{ fulfil.promised_dispatch_date }}</strong>
+  </div>
+
+  <table class="sap-grid fulfilment-table">
+    <thead>
+      <tr>
+        <th>Material</th>
+        <th>Description</th>
+        <th class="num">Ordered</th>
+        <th class="num">Available</th>
+        <th>Status</th>
+        <th>ETA</th>
+      </tr>
+    </thead>
+    <tbody>
+    {# v2.18 — find the slowest back-ordered line so we can cite it on in-stock lines under ship-in-full #}
+    {% set ns = namespace(hold_material=None, hold_eta=None) %}
+    {% if fulfil.ship_in_full %}
+      {% for ln in fulfil.lines %}
+        {% if ln.status in ['needs_new_po', 'waiting_on_inbound_po'] and not ns.hold_material %}
+          {% set ns.hold_material = ln.material_id %}
+          {% set ns.hold_eta = ln.promised_date %}
+        {% endif %}
+      {% endfor %}
+    {% endif %}
+    {% for ln in fulfil.lines %}
+      <tr class="fulfilment-line fulfilment-line-{{ ln.status }}">
+        <td>{{ ln.material_id or '—' }}</td>
+        <td>{{ ln.description }}</td>
+        <td class="num">{{ ln.qty_ordered }}</td>
+        <td class="num">{{ ln.qty_available }}</td>
+        <td>
+          {% if ln.status == 'in_stock' %}
+            {% if fulfil.ship_in_full and ns.hold_material %}
+              <span class="fulfilment-pill in-stock-pending">✓ Ready — held for ship-in-full</span>
+            {% else %}
+              <span class="fulfilment-pill in-stock">✓ In stock</span>
+            {% endif %}
+          {% elif ln.status == 'waiting_on_inbound_po' %}
+            <span class="fulfilment-pill inbound-po">Back-ordered — inbound PO {{ ln.inbound_po_id }}</span>
+          {% elif ln.status == 'needs_new_po' %}
+            <span class="fulfilment-pill new-po">⚠ Back-ordered — PO to be raised</span>
+          {% else %}
+            <span class="fulfilment-pill">{{ ln.status }}</span>
+          {% endif %}
+        </td>
+        <td>
+          {% if ln.status == 'in_stock' and fulfil.ship_in_full and ns.hold_eta %}
+            ETA {{ ns.hold_eta }}
+          {% else %}
+            ETA {{ ln.promised_date }}
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  {% if fulfil.supplier_grouped_pos %}
+  <div class="fulfilment-pos-needed">
+    <div class="fulfilment-pos-title">
+      ⚠ {{ fulfil.supplier_grouped_pos|length }} purchase order(s) need to be raised
+      <span class="muted">(grouped by supplier)</span>
+    </div>
+    <ul class="fulfilment-pos-list">
+    {% for grp in fulfil.supplier_grouped_pos %}
+      <li>
+        <strong>{{ grp.vendor_name }}</strong> ({{ grp.vendor_id }})
+        — {{ grp.lines|length }} line(s):
+        {% for ln in grp.lines %}{{ ln.description }}{% if not loop.last %}, {% endif %}{% endfor %}
+      </li>
+    {% endfor %}
+    </ul>
+    <div class="muted" style="font-size:0.8rem;">
+      After confirming, head to <a href="/queue/purchase">Purchase Creation</a>
+      to raise these — one per supplier, already pre-staged.
+    </div>
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+
+
+{# SAP enrichment surfaced first — concrete data points before subjective brief #}
+{% if enr.get('flags') or enr.get('materials') or enr.get('purchase_orders') %}
+<section class="enrichment">
+  <div class="enrichment-title">SAP findings · evidence already gathered</div>
+  <div class="enrichment-summary">{{ enr.get('summary', 'No summary') }}</div>
+
+  {% if enr.get('materials') %}
+    <table class="sap-table">
+      <thead><tr><th>Material</th><th>Description</th><th class="num">Current contract</th><th class="num">Next year</th><th>Vendor</th></tr></thead>
+      <tbody>
+      {% for m in enr.materials %}
+        <tr>
+          <td>{{ m.material_id }}</td>
+          <td>{{ m.description }}</td>
+          <td class="num">{{ ('${:.2f}'.format(m.current_year_price|float)) if m.current_year_price else '—' }}</td>
+          <td class="num">{{ ('${:.2f}'.format(m.next_year_price|float)) if m.next_year_price else '—' }}</td>
+          <td>{{ m.contract_vendor or '—' }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
+
+  {% if enr.get('purchase_orders') %}
+    {% for po in enr.purchase_orders %}
+      <h4 style="font-family:var(--font-mono); font-size:0.75rem; text-transform:uppercase; letter-spacing:0.13em; color:var(--ink-faint); margin: 1rem 0 0.4rem;">PO {{ po.po_id }} · {{ po.vendor_name }} · {{ po.status }}</h4>
+      <table class="sap-table">
+        <thead><tr><th class="num">Line</th><th>Material</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Total</th><th>Delivery</th></tr></thead>
+        <tbody>
+        {% for li in po.line_items %}
+          <tr>
+            <td class="num">{{ li.line_no }}</td>
+            <td>{{ li.description }}</td>
+            <td class="num">{{ li.quantity }}</td>
+            <td class="num">${{ li.unit_price }}</td>
+            <td class="num">${{ li.line_total }}</td>
+            <td>{{ li.delivery_date }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    {% endfor %}
+  {% endif %}
+
+  {% if enr.get('flags') %}
+    <ul class="enrichment-flags">
+      {% for f in enr.flags %}<li>{{ f }}</li>{% endfor %}
+    </ul>
+  {% endif %}
+
+  {% if enr.get('not_found') %}
+    <details style="margin-top: 0.6rem;">
+      <summary style="font-family:var(--font-mono); font-size:0.7rem; text-transform:uppercase; letter-spacing:0.13em; color:var(--ink-faint);">
+        {{ enr.not_found|length }} informational note(s)
+      </summary>
+      <ul class="enrichment-flags" style="margin-top: 0.5rem;">
+        {% for n in enr.not_found %}<li>{{ n }}</li>{% endfor %}
+      </ul>
+    </details>
+  {% endif %}
+</section>
+{% endif %}
+
+{# Inbox corroboration — second evidence stream, two-sources-of-truth filtered #}
+{% if ec.get('related_emails') or ec.get('flags') or (ec.get('extracted_references') and ec.extracted_references|length > 0) %}
+<section class="inbox-context">
+  <div class="enrichment-title" style="color: var(--amber);">Inbox corroboration · two-sources-of-truth</div>
+  <div class="enrichment-summary">{{ ec.get('summary', 'No related emails found') }}</div>
+
+  {% if ec.get('extracted_references') %}
+    <p class="ref-list">
+      <span class="ref-list-label">Looked for:</span>
+      {% for r in ec.extracted_references %}<code class="ref-chip {% if r in (ec.get('not_found') or []) %}unmatched{% else %}matched{% endif %}">{{ r }}</code>{% endfor %}
+    </p>
+  {% endif %}
+
+  {% if ec.get('flags') %}
+    <ul class="enrichment-flags">
+      {% for f in ec.flags %}<li>{{ f }}</li>{% endfor %}
+    </ul>
+  {% endif %}
+
+  {% if ec.get('related_emails') %}
+    <div class="related-emails">
+      {% for re in ec.related_emails %}
+        <details class="related-email">
+          <summary>
+            <span class="re-date">{{ re.received_at[:10] }}</span>
+            <span class="re-from">{{ re.from_address }}</span>
+            <span class="re-subject">{{ re.subject }}</span>
+            <span class="re-doctype">{{ re.doc_type or '' }}</span>
+            {% for ref in re.matched_references %}<code class="ref-chip matched">{{ ref }}</code>{% endfor %}
+          </summary>
+          <pre class="re-body">{{ re.body }}</pre>
+        </details>
+      {% endfor %}
+    </div>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="panel">
+  <h3 class="section-h-sub">Reviewer brief</h3>
+
+  {% if brief.get('key_facts') %}
+    <h4 class="section-h-tiny">Key facts</h4>
+    <ul class="bullet-list">
+      {% for f in brief.key_facts %}<li>{{ f }}</li>{% endfor %}
+    </ul>
+  {% endif %}
+
+  {% if brief.get('concerns') %}
+    <h4 class="section-h-tiny">Concerns</h4>
+    <ul class="bullet-list">
+      {% for c in brief.concerns %}<li>{{ c }}</li>{% endfor %}
+    </ul>
+  {% endif %}
+
+  {% if brief.get('suggested_action') %}
+    <p class="suggested-action">
+      <strong>Suggested:</strong> {{ brief.suggested_action.replace('_', ' ') }}
+      — <em>{{ brief.suggested_action_reason }}</em>
+    </p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h3 class="section-h-sub">Original request</h3>
+  <div class="facts">
+    <div><div class="fact-key">Requester</div><div class="fact-val">{{ parsed.get('requester', {}).get('name') }}</div></div>
+    <div><div class="fact-key">Email</div><div class="fact-val">{{ parsed.get('requester', {}).get('email') }}</div></div>
+    {% if parsed.get('total_amount') and (parsed.total_amount|float) > 0 %}
+      <div><div class="fact-key">Total</div><div class="fact-val amount">${{ parsed.total_amount }}</div></div>
+    {% endif %}
+    <div><div class="fact-key">Urgency</div><div class="fact-val">{{ parsed.get('urgency') }}</div></div>
+  </div>
+</section>
+
+<section class="panel">
+  <h3 class="section-h-sub">Policy evaluation</h3>
+  <p class="muted">{{ ev.get('reasoning') }}</p>
+  <ul class="rule-list">
+    {% for rm in ev.get('matched_rules', []) %}
+      <li class="rule-item">
+        <span class="rule-severity {{ rm.severity }}">{{ rm.severity }}</span>
+        <div class="rule-content">
+          <span class="rule-name">{{ rm.name }}</span>
+          <span class="rule-msg">{{ rm.message }}</span>
+        </div>
+        <span class="rule-source">{% if rm.source == 'sap_enrichment' %}SAP{% elif rm.source == 'email_context' %}Inbox{% else %}Rule{% endif %}</span>
+      </li>
+    {% endfor %}
+  </ul>
+</section>
+
+{# Ask SAP — chat box. The reviewer asks a free-text question about this case;
+   the SAP agent decides which bounded queries to run, executes them, returns
+   answer + queries-run + source data. One-shot Q&A, every interaction audited. #}
+<section class="ask-sap" id="ask-sap" data-case-id="{{ item.case_id }}">
+  <div class="ask-sap-title">Ask SAP — case-aware</div>
+  <p class="muted" style="font-size: 0.85rem; margin: 0 0 0.7rem;">
+    Ask the SAP agent a question about this case. The agent picks which queries to
+    run (bounded catalogue: vendor / material lookups, MD04, VL06G, VA03, ME2N60,
+    MB420), executes them against SAP, and returns an answer with source data.
+    Every query is audited.
+  </p>
+  {% set its = parsed.get('items') or [] %}
+  {% set _hint = its[0].get('description', '')[:40] if (its and its[0].get('description')) else '' %}
+  <form id="ask-sap-form" class="ask-sap-form">
+    <textarea id="ask-sap-input" rows="2" placeholder="e.g. Are there other open POs with this vendor for similar materials?{% if _hint %} (case is about: {{ _hint }}){% endif %}" autocomplete="off"></textarea>
+    <button type="submit" class="btn primary">Ask SAP</button>
+  </form>
+  <div class="ask-sap-suggestions">
+    <span class="muted" style="font-size: 0.75rem;">Try:</span>
+    {% set _items = parsed.get('items') or [] %}
+    {% if _items|length > 1 %}
+    <button type="button" class="ask-sap-chip ask-sap-chip-multi" data-refined="stock_check">
+      ▦ stock check ({{ _items|length }} materials)
+    </button>
+    <button type="button" class="ask-sap-chip ask-sap-chip-multi" data-refined="recent_sales">
+      ▦ recent sales ({{ _items|length }} materials)
+    </button>
+    {% endif %}
+    <button type="button" class="ask-sap-chip" data-q="Show me the full detail of this PO.">show this PO</button>
+    <button type="button" class="ask-sap-chip" data-q="What's the stock on hand for this material?">stock check</button>
+    <button type="button" class="ask-sap-chip" data-q="What other open POs do we have with this vendor (excluding the one on this case)?">other POs with vendor</button>
+    <button type="button" class="ask-sap-chip" data-q="What's this vendor's 2026 on-time performance?">vendor performance</button>
+    <button type="button" class="ask-sap-chip" data-q="What sales has this material had in the last 90 days?">recent sales</button>
+    <button type="button" class="ask-sap-chip" data-q="Give me the full ERP record for this material.">material detail</button>
+  </div>
+  <div id="ask-sap-result" style="display: none;"></div>
+</section>
+
+{% if item.status == 'pending' %}
+<section class="panel">
+  <h3 class="section-h-sub">Decide</h3>
+
+  {% if recommended_action %}
+  <div class="recommended-action">
+    <div class="recommended-action-label">RECOMMENDED ACTION</div>
+    <div class="recommended-action-detail">{{ recommended_action.summary_detail }}</div>
+    <div class="recommended-action-meta">
+      Action kind: <code>{{ recommended_action.kind }}</code> ·
+      If approved, the hub will execute this in SAP immediately and audit-log the change.
+    </div>
+    {% set po_id = (item.payload.get('parsed_email') or {}).get('referenced_po') %}
+    {% if po_id %}
+    <div class="recommended-action-cta">
+      <a href="http://localhost:8001/app/transaction/ME23N?po_id={{ po_id }}&hub_case_id={{ item.case_id }}" target="_blank" class="btn ghost small">
+        → Open {{ po_id }} in ME23N (display PO)
+      </a>
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <textarea id="note-input" rows="3" placeholder="Optional note..."></textarea>
+  <div class="actions-row" style="margin-top: 0.7rem;">
+    <button class="btn primary" data-decision="approved">
+      {% if recommended_action %}{{ recommended_action.approve_label }}{% else %}Approve{% endif %}
+    </button>
+    <button class="btn ghost" data-decision="info_requested">Request info</button>
+    <button class="btn ghost" data-decision="rejected">Reject</button>
+  </div>
+</section>
+{% else %}
+<section class="panel">
+  <p class="muted">
+    Decided: <strong>{{ item.result.get('decision') }}</strong>
+    {% if item.note %}— "{{ item.note }}"{% endif %}
+  </p>
+</section>
+{% endif %}
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.querySelectorAll('[data-decision]').forEach(btn => {
+  btn.addEventListener('click', async () => {
+    const decision = btn.dataset.decision;
+    const note = document.getElementById('note-input').value;
+    btn.disabled = true;
+    const resp = await fetch(`/api/work/{{ item.item_id }}/human-decide`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ decision, note }),
+    });
+    const data = await resp.json();
+    if (data.ok) {
+      // v2.18 — One-click path: Approve → straight into the case's email draft.
+      // The API returns redirect_url pointing at the pending draft for this case.
+      if (data.redirect_url) {
+        // Brief confirmation message so the reviewer sees the action landed
+        const banner = document.createElement('div');
+        banner.className = 'recommended-action';
+        banner.style.marginTop = '1rem';
+        banner.style.background = 'var(--amber-bg)';
+        banner.innerHTML = '<div class="recommended-action-label">APPROVED — OPENING EMAIL DRAFT</div>'
+                         + '<div class="recommended-action-detail">'
+                         +   'Confirmation email is ready for review. Redirecting…'
+                         + '</div>';
+        document.querySelector('.panel:last-of-type').insertAdjacentElement('beforebegin', banner);
+        setTimeout(() => { window.location = data.redirect_url; }, 900);
+      } else if (data.sap_executions && data.sap_executions.length) {
+        // SAP-only chain (no draft to redirect to — e.g. supplier amendment direct write)
+        const exec = data.sap_executions[0];
+        const sapResult = exec.result || {};
+        const link = sapResult.sap_deep_link;
+        const docId = sapResult.sap_result?.sap_document_id || '(no doc)';
+        let html = '<div class="recommended-action" style="margin-top:1rem;">'
+                 + '<div class="recommended-action-label">SAP UPDATE POSTED</div>'
+                 + '<div class="recommended-action-detail">'
+                 +   'Hub approval executed in SAP. Document: <code>' + docId + '</code>.'
+                 + '</div>'
+                 + '<div class="recommended-action-meta">';
+        if (link) {
+          html += '<a href="' + link + '" target="_blank" class="btn primary" style="margin-top:0.4rem;">'
+               +  '→ View change in SAP'
+               +  '</a>';
+        }
+        html += '</div></div>';
+        document.querySelector('.panel:last-of-type').insertAdjacentHTML('beforebegin', html);
+        setTimeout(() => location.reload(), 1500);
+      } else {
+        location.reload();
+      }
+    } else {
+      alert('Failed: ' + (data.error || 'unknown'));
+      btn.disabled = false;
+    }
+  });
+});
+
+// ============================================================
+// Ask SAP — chat-with-agent (one-shot)
+// ============================================================
+const askSapPanel = document.getElementById('ask-sap');
+const askSapForm = document.getElementById('ask-sap-form');
+const askSapInput = document.getElementById('ask-sap-input');
+const askSapResult = document.getElementById('ask-sap-result');
+const caseId = askSapPanel.dataset.caseId;
+
+// Suggestion chips: regular chips fill textarea; multi-material chips fire refined query
+document.querySelectorAll('.ask-sap-chip').forEach(chip => {
+  chip.addEventListener('click', async () => {
+    const refined = chip.dataset.refined;
+    if (refined) {
+      // Multi-material refined query — direct call, stacked snapshots
+      askSapResult.style.display = 'block';
+      askSapResult.innerHTML = '<div class="ask-sap-loading">Running refined query: ' + refined + ' per material…</div>';
+      try {
+        const resp = await fetch('/api/case-refined', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ kind: refined, case_id: caseId }),
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || 'Refined query failed');
+        renderRefinedStacked(data, refined);
+      } catch (err) {
+        askSapResult.innerHTML = '<div class="ask-sap-loading">Error: ' + (err.message || err) + '</div>';
+      }
+      return;
+    }
+    askSapInput.value = chip.dataset.q;
+    askSapInput.focus();
+  });
+});
+
+function renderRefinedStacked(data, kind) {
+  const results = data.results || [];
+  if (!results.length) {
+    askSapResult.innerHTML = '<div class="ask-sap-loading">' + (data.note || 'No results.') + '</div>';
+    return;
+  }
+  const esc = s => String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  let html = `<div class="ask-sap-answer"><strong>${esc(kind)} — ${results.length} snapshot(s)</strong></div>`;
+  for (const r of results) {
+    const metrics = r.metrics || {};
+    const metricsHtml = Object.keys(metrics).length
+      ? `<div class="ask-sap-metrics">${
+          Object.entries(metrics).map(([k, v]) =>
+            `<div class="ask-sap-metric"><div class="ask-sap-metric-value">${esc(String(v))}</div><div class="ask-sap-metric-label">${esc(k)}</div></div>`
+          ).join('')
+        }</div>` : '';
+    html += `
+      <div class="refined-snapshot">
+        <div class="refined-snapshot-subject">${esc(r.subject_label || '')}</div>
+        <div class="refined-snapshot-answer">${esc(r.answer || '(no answer)')}</div>
+        ${metricsHtml}
+      </div>`;
+  }
+  askSapResult.innerHTML = html;
+}
+
+askSapForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const question = askSapInput.value.trim();
+  if (!question) return;
+  askSapResult.style.display = 'block';
+  askSapResult.innerHTML = '<div class="ask-sap-loading">SAP agent is thinking...</div>';
+  try {
+    const resp = await fetch('/api/ask-sap', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question, case_id: caseId }),
+    });
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data.detail || 'Ask SAP failed');
+    renderAskSapResult(data, question);
+  } catch (err) {
+    askSapResult.innerHTML = '<div class="ask-sap-loading">Error: ' + escapeHtml(err.message) + '</div>';
+  }
+});
+
+function renderAskSapResult(data, question) {
+  const queriesHtml = (data.queries_run || []).map(q => {
+    const filters = q.filters && Object.keys(q.filters).length
+      ? Object.entries(q.filters).map(([k, v]) => `<code>${escapeHtml(k)}=${escapeHtml(String(v))}</code>`).join(' ')
+      : '<em class="muted">no filters</em>';
+    return `<li><strong>${escapeHtml(q.kind)}</strong> ${escapeHtml(q.label || '')} — ${filters} <span class="muted">→ ${q.row_count != null ? q.row_count + ' row(s)' : 'ok'}</span></li>`;
+  }).join('');
+
+  // NEW v2.11: refined metrics tiles
+  const metrics = data.metrics || {};
+  const metricsHtml = Object.keys(metrics).length
+    ? `<div class="ask-sap-metrics">${
+        Object.entries(metrics).map(([label, value]) =>
+          `<div class="ask-sap-metric"><div class="ask-sap-metric-value">${escapeHtml(String(value))}</div><div class="ask-sap-metric-label">${escapeHtml(label)}</div></div>`
+        ).join('')
+      }</div>`
+    : '';
+
+  const sampleRowsHtml = (data.sample_rows && data.sample_rows.length)
+    ? renderSampleRowsTable(data.sample_rows, data.sample_columns)
+    : '';
+
+  askSapResult.innerHTML = `
+    <div class="ask-sap-question"><span class="muted">You asked:</span> ${escapeHtml(question)}</div>
+    <div class="ask-sap-answer">${escapeHtml(data.answer || '(no answer)')}</div>
+    ${metricsHtml}
+    ${queriesHtml ? `<div class="ask-sap-queries-title">Queries the agent ran:</div><ol class="ask-sap-queries">${queriesHtml}</ol>` : ''}
+    ${sampleRowsHtml}
+  `;
+}
+
+function renderSampleRowsTable(rows, cols) {
+  if (!cols || !cols.length) return '';
+  const thead = cols.map(([_, label]) => `<th>${escapeHtml(label)}</th>`).join('');
+  const tbody = rows.slice(0, 10).map(row => {
+    const cells = cols.map(([key, _]) => {
+      const v = row[key];
+      return '<td>' + (v === null || v === undefined || v === '' ? '&mdash;' : escapeHtml(String(v))) + '</td>';
+    }).join('');
+    return `<tr>${cells}</tr>`;
+  }).join('');
+  const more = rows.length > 10
+    ? `<p class="muted" style="padding: 0.4rem 0.7rem; font-size: 0.7rem;">Showing 10 of ${rows.length} — open the standalone SAP UI for the full result.</p>`
+    : '';
+  return `<div class="ask-sap-sample"><div class="ask-sap-sample-title">Source data (sample):</div><div style="overflow:auto;"><table class="sap-grid"><thead><tr>${thead}</tr></thead><tbody>${tbody}</tbody></table></div>${more}</div>`;
+}
+
+function escapeHtml(s) {
+  return String(s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+</script>
+{% endblock %}

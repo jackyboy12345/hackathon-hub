@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Login{% endblock %}
+{% block content %}
+<div class="sap-login-shell">
+  <div class="sap-login-card">
+    <div class="sap-login-header">
+      <span class="sap-login-logo">SAP</span>
+      <div class="sap-login-system">
+        <div class="sap-login-system-name">FAN PROD</div>
+        <div class="sap-login-system-detail">Production · Client 100 · English</div>
+      </div>
+    </div>
+    <form method="post" action="/login" class="sap-login-form">
+      <label>
+        <span>User</span>
+        <input type="text" name="username" autofocus autocomplete="off" placeholder="JLAWR">
+      </label>
+      <label>
+        <span>Password</span>
+        <input type="password" name="password" placeholder="any password works (demo)">
+      </label>
+      <label>
+        <span>Client</span>
+        <input type="text" name="client" value="100" readonly>
+      </label>
+      <label>
+        <span>Language</span>
+        <input type="text" name="language" value="EN" readonly>
+      </label>
+      {% if error %}
+        <div class="sap-login-error">{{ error }}</div>
+      {% endif %}
+      <div class="sap-login-actions">
+        <button type="submit">Log On</button>
+      </div>
+    </form>
+    <div class="sap-login-footer">
+      <p><strong>Demo:</strong> any non-empty username and password will work. The
+      separate authentication boundary demonstrates that the hub authenticates
+      to SAP independently of any human user — different identity, different
+      audit trail.</p>
+    </div>
+  </div>
+</div>
+{% endblock %}

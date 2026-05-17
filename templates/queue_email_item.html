@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block title %}Email Draft{% endblock %}
+{% block content %}
+
+{% set d = item.payload.get('drafted_email', {}) %}
+{# v2.15 — SO confirmation + supplier_po drafts put subject/body/to at top level #}
+{% set draft_to = d.get('to') or item.payload.get('to') or '' %}
+{% set draft_subject = d.get('subject') or item.payload.get('subject') or '' %}
+{% set draft_body = d.get('body') or item.payload.get('body') or '' %}
+{% set draft_purpose = d.get('purpose') or item.payload.get('kind') or item.kind.replace('email.', '') %}
+{% set is_from_sap_doc = item.payload.get('auto_generated_from_sap_doc') %}
+{% set sap_doc_id = item.payload.get('sap_document_id') %}
+{# v2.25 — attachments: a list of {url, filename, label} populated when the draft
+   was generated from a SAP doc (supplier PO or customer SO confirmation). #}
+{% set attachments = item.payload.get('attachments') or [] %}
+
+<header class="page-header">
+  <a href="/queue/email" class="back-link">← Back to Email Drafts</a>
+  <h2 class="section-h">Email draft</h2>
+  <p class="lede">
+    Case <a href="/case/{{ item.case_id }}" style="font-family:var(--font-mono);">{{ item.case_id[:8] }}</a>
+    · created {{ item.created_at[:19] }}
+    · <span class="wi-status {{ item.status }}">{{ item.status.replace('_', ' ') }}</span>
+  </p>
+</header>
+
+{% if is_from_sap_doc and sap_doc_id %}
+<section class="panel" style="background: var(--amber-bg); border-left: 4px solid var(--amber);">
+  <div style="font-family:var(--font-display); font-size:1rem; color:var(--ink); margin-bottom:0.3rem;">
+    ✓ Draft auto-populated from SAP document
+  </div>
+  <div style="font-family:var(--font-mono); font-size:0.78rem; color:var(--ink-soft);">
+    Hub re-read <strong>{{ sap_doc_id }}</strong> from SAP after the write completed.
+    Line items, document number, dates, and totals below are SAP's authoritative values —
+    not the hub's pre-flight guess.
+  </div>
+</section>
+{% endif %}
+
+<section class="panel">
+  <span class="draft-purpose-tag">{{ draft_purpose.replace('_', ' ') }}</span>
+
+  {% if item.status == 'pending' %}
+  <div class="draft-editor">
+    <div class="draft-meta-row"><span class="label">To</span><span>{{ draft_to or '—' }}</span></div>
+    {% if d.get('cc') %}
+      <div class="draft-meta-row"><span class="label">Cc</span><span>{{ d.cc | join(', ') }}</span></div>
+    {% endif %}
+    <div class="draft-meta-row">
+      <span class="label">Subject</span>
+      <input type="text" id="subject-input" value="{{ draft_subject }}" />
+    </div>
+    <textarea id="body-input" class="draft-body" rows="18">{{ draft_body }}</textarea>
+
+    {% if attachments %}
+    <div class="draft-attachments" style="margin-top: 1rem; padding: 0.7rem 0.9rem; border: 1px dashed var(--rule); background: var(--paper-dim); border-radius: 4px;">
+      <div style="font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-soft); margin-bottom: 0.5rem;">
+        📎 {{ attachments | length }} attachment{{ 's' if attachments | length != 1 else '' }}
+      </div>
+      {% for a in attachments %}
+      <a href="{{ a.url }}" target="_blank" style="display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.35rem 0.6rem; background: white; border: 1px solid var(--rule); border-radius: 3px; text-decoration: none; color: var(--ink); font-size: 0.85rem; margin-right: 0.4rem; margin-bottom: 0.3rem;">
+        <span>📄</span>
+        <span style="font-family: var(--font-mono);">{{ a.filename }}</span>
+        <span style="color: var(--ink-soft); font-size: 0.75rem;">— {{ a.label or 'document' }}</span>
+      </a>
+      {% endfor %}
+      <div style="font-size: 0.75rem; color: var(--ink-soft); margin-top: 0.4rem;">
+        Click an attachment to open the SAP-sourced document in a new tab. Attachments are sent along with this email.
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="actions-row">
+      <button id="send-btn" class="btn primary">Send (mock)</button>
+      <a href="/queue/email" class="btn ghost">Back to queue</a>
+    </div>
+    <p class="muted" style="margin: 0.6rem 0 0; font-size: 0.8rem;">
+      The draft agent never sends. This button records the send action and stores
+      the final subject and body in the audit trail.
+    </p>
+  </div>
+  {% else %}
+    <div class="draft-meta-row"><span class="label">To</span><span>{{ item.result.get('to') or draft_to }}</span></div>
+    <div class="draft-meta-row"><span class="label">Subject</span><span>{{ item.result.get('final_subject') or draft_subject }}</span></div>
+    <pre style="white-space: pre-wrap; padding: 1rem; background: var(--paper-dim); border: 1px solid var(--rule); margin-top: 0.6rem;">{{ item.result.get('final_body') or draft_body }}</pre>
+    {% if attachments %}
+    <div class="draft-attachments" style="margin-top: 0.8rem; padding: 0.7rem 0.9rem; border: 1px dashed var(--rule); background: var(--paper-dim); border-radius: 4px;">
+      <div style="font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-soft); margin-bottom: 0.5rem;">
+        📎 {{ attachments | length }} attachment{{ 's' if attachments | length != 1 else '' }} sent
+      </div>
+      {% for a in attachments %}
+      <a href="{{ a.url }}" target="_blank" style="display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.35rem 0.6rem; background: white; border: 1px solid var(--rule); border-radius: 3px; text-decoration: none; color: var(--ink); font-size: 0.85rem; margin-right: 0.4rem;">
+        <span>📄</span>
+        <span style="font-family: var(--font-mono);">{{ a.filename }}</span>
+      </a>
+      {% endfor %}
+    </div>
+    {% endif %}
+    <p class="muted">Sent at {{ item.result.get('sent_at', '—') }}</p>
+  {% endif %}
+</section>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+const sendBtn = document.getElementById('send-btn');
+if (sendBtn) {
+  sendBtn.addEventListener('click', async () => {
+    const subject = document.getElementById('subject-input').value;
+    const body = document.getElementById('body-input').value;
+    sendBtn.classList.add('executing');
+    sendBtn.textContent = 'Sending…';
+    await new Promise(r => setTimeout(r, 600));
+    const resp = await fetch(`/api/work/{{ item.item_id }}/draft-send`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subject, body }),
+    });
+    const data = await resp.json();
+    if (data.ok) {
+      sendBtn.classList.remove('executing');
+      sendBtn.classList.add('success');
+      const label = data.next_destination_label || '✓ Sent — returning to Control Room';
+      sendBtn.textContent = '✓ Sent — ' + label.replace(/^Returning to /, 'returning to ');
+      // v2.25 — destination depends on remaining purchase items on this case
+      setTimeout(() => { window.location = data.redirect_url || '/control'; }, 1100);
+    } else {
+      sendBtn.classList.remove('executing');
+      sendBtn.textContent = 'Failed';
+      alert(data.error || 'Send failed');
+    }
+  });
+}
+</script>
+{% endblock %}

@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}SAP Records{% endblock %}
+{% block content %}
+
+<header class="page-header">
+  <h2 class="section-h">SAP records</h2>
+  <p class="lede">
+    Documents the hub has posted to SAP — purchase requisitions, PO date
+    updates, price condition updates. Every one was approved through the hub.
+  </p>
+</header>
+
+{% if not docs %}
+  <p class="empty-state">No SAP documents yet. Approve a work item from the SAP queue to see records here.</p>
+{% else %}
+<table class="sap-table" style="width: 100%;">
+  <thead>
+    <tr>
+      <th>Document ID</th>
+      <th>Type</th>
+      <th>Created</th>
+      <th>Status</th>
+      <th>Detail</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for d in docs %}
+      <tr>
+        <td><strong>{{ d.document_id }}</strong></td>
+        <td>{{ d.doc_type }}</td>
+        <td>{{ d.created_at[:19] }}</td>
+        <td>{{ d.status }}</td>
+        <td style="font-size: 0.78rem;">
+          {% if d.doc_type == 'PURCHASE_REQUISITION' %}
+            {{ d.payload.get('items', [])|length }} item(s) · CC {{ d.payload.get('cost_center', '—') }}
+          {% elif d.doc_type == 'PO_DATE_UPDATE' %}
+            PO {{ d.payload.po_id }} L{{ d.payload.line_no }}: {{ d.payload.old_date }} → {{ d.payload.new_date }}
+          {% elif d.doc_type == 'PRICE_UPDATE' %}
+            {{ d.payload.material_id }}: {{ d.payload.old_price }} → {{ d.payload.new_price }} ({{ d.payload.year }})
+          {% else %}—{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+{% endblock %}

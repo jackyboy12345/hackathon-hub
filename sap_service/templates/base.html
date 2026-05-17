@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ transaction_code or 'Material Master' }}{% endblock %} — SAP Mock</title>
+  <link rel="stylesheet" href="/static/sap.css">
+</head>
+<body>
+  <header class="sap-shell-header">
+    <div class="sap-shell-header-left">
+      <span class="sap-logo">SAP</span>
+      <span class="sap-system">FAN PROD · 100 · EN</span>
+    </div>
+    <div class="sap-shell-header-right">
+      {% if session_user %}
+        <span class="sap-user">{{ session_user }} · CLIENT 100</span>
+        <a href="/logout" class="sap-logout">Log off</a>
+      {% endif %}
+    </div>
+  </header>
+
+  <nav class="sap-shell-nav">
+    <a href="/app" class="{% if active == 'home' %}active{% endif %}">SAP Easy Access</a>
+    {% if session_user %}
+      <span class="sap-shell-nav-sep">/</span>
+      <span class="sap-shell-nav-current">{{ transaction_code or 'Home' }}{% if title %} — {{ title }}{% endif %}</span>
+    {% endif %}
+  </nav>
+
+  <main class="sap-shell-main">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="sap-shell-footer">
+    <span>Mock SAP Service · Fan Manufacturing AG · Data version {{ data_version }}</span>
+    <span class="sap-shell-footer-right">localhost:8001 · this is a demo system</span>
+  </footer>
+
+  {% block scripts %}{% endblock %}
+</body>
+</html>

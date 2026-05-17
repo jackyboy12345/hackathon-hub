@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Policy{% endblock %}
+{% block content %}
+
+<header class="page-header">
+  <h2 class="section-h">Policy as code</h2>
+  <p class="lede">
+    These rules govern every email the hub processes. Edit, save, and the next
+    email uses the new policy. SAP-enrichment-derived rules layer on top.
+  </p>
+</header>
+
+<form id="policy-form" style="margin-top: 1rem;">
+  <textarea id="yaml-text" class="yaml-editor" spellcheck="false" rows="32">{{ yaml_text }}</textarea>
+  <div class="actions-row" style="margin-top: 0.8rem;">
+    <button type="button" id="save-btn" class="btn primary">Save policy</button>
+    <a href="/" class="btn ghost">Test against email</a>
+  </div>
+  <p id="save-status" class="muted" style="margin-top: 0.6rem; font-family: var(--font-mono); font-size: 0.8rem;"></p>
+</form>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById('save-btn').addEventListener('click', async () => {
+  const yaml_text = document.getElementById('yaml-text').value;
+  const status = document.getElementById('save-status');
+  status.textContent = 'Saving…';
+  try {
+    const resp = await fetch('/api/policies', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ yaml_text }),
+    });
+    const data = await resp.json();
+    if (resp.ok) {
+      status.textContent = `Saved · ${data.rule_count} rules active`;
+      status.style.color = 'var(--teal)';
+    } else {
+      status.textContent = data.detail || 'Save failed';
+      status.style.color = 'var(--crimson)';
+    }
+  } catch (e) {
+    status.textContent = 'Network error: ' + e.message;
+    status.style.color = 'var(--crimson)';
+  }
+});
+</script>
+{% endblock %}

@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Audit Trail{% endblock %}
+{% block content %}
+
+<header class="page-header">
+  <h2 class="section-h">
+    {% if filtered_by %}
+      Trace for case <span style="font-family:var(--font-mono);">{{ filtered_by[:8] }}</span>
+    {% else %}
+      Audit trail
+    {% endif %}
+  </h2>
+  {% if filtered_by %}
+    <p class="lede">
+      <a href="/audit">← All entries</a>
+      · <a href="/case/{{ filtered_by }}">Case detail →</a>
+    </p>
+  {% else %}
+    <p class="lede">
+      Every action recorded with a sequence number and a SHA-256 content hash.
+      Sequence gaps or hash mismatches indicate tampering.
+    </p>
+  {% endif %}
+</header>
+
+<div id="verify-banner" class="verify-banner">
+  <span><strong>Tamper-evidence check:</strong> click verify to walk the chain.</span>
+  <button id="verify-btn" class="btn ghost" style="padding: 0.3rem 0.8rem; font-size: 0.78rem;">Verify chain</button>
+</div>
+
+{% if not entries %}
+  <p class="empty-state">No audit entries yet.</p>
+{% else %}
+<table class="sap-table" style="width: 100%;">
+  <thead>
+    <tr>
+      <th class="num">#</th>
+      <th>Timestamp</th>
+      <th>Component</th>
+      <th>Event</th>
+      <th>Detail</th>
+      {% if not filtered_by %}<th>Case</th>{% endif %}
+    </tr>
+  </thead>
+  <tbody>
+    {% for e in entries %}
+    <tr>
+      <td class="num"><strong>{{ e.sequence }}</strong></td>
+      <td>{{ e.timestamp[11:19] }}</td>
+      <td>{{ e.component }}</td>
+      <td>{{ e.event }}</td>
+      <td>
+        {% if e.detail %}
+          {% for k, v in e.detail.items() %}{{ k }}={{ v }}{% if not loop.last %} · {% endif %}{% endfor %}
+        {% else %}—{% endif %}
+      </td>
+      {% if not filtered_by %}
+        <td>{% if e.case_id %}<a href="/audit/case/{{ e.case_id }}">{{ e.case_id[:8] }}</a>{% else %}—{% endif %}</td>
+      {% endif %}
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById('verify-btn').addEventListener('click', async () => {
+  const banner = document.getElementById('verify-banner');
+  banner.innerHTML = '<span><span class="spinner"></span>Walking the chain…</span>';
+  try {
+    const resp = await fetch('/api/verify-chain' + (window.location.pathname.includes('/case/') ? '?case_id={{ filtered_by }}' : ''));
+    const data = await resp.json();
+    if (data.ok) {
+      banner.classList.remove('bad');
+      banner.innerHTML = `<span><strong>✓ Chain intact.</strong> ${data.checked} entries verified — sequence and hashes match.</span><button class="btn ghost" onclick="location.reload()" style="padding:0.3rem 0.8rem;font-size:0.78rem;">Re-check</button>`;
+    } else {
+      banner.classList.add('bad');
+      banner.innerHTML = `<span><strong>✗ Tamper detected.</strong> ${data.issues.length} issue(s): ${data.issues.join('; ')}</span>`;
+    }
+  } catch (e) {
+    banner.innerHTML = `<span>Error: ${e.message}</span>`;
+  }
+});
+</script>
+{% endblock %}

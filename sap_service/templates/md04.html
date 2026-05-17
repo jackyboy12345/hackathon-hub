@@ -1,0 +1,232 @@
+{% extends "base.html" %}
+{% block title %}MD04 — Stock / Requirements List{% endblock %}
+{% block content %}
+
+<div class="sap-easy-access">
+
+  <aside class="sap-tree">
+    <div class="sap-tree-header">SAP Menu</div>
+    <ul class="sap-tree-root">
+      <li class="sap-tree-folder open">
+        <span class="sap-tree-folder-label">▼ Favourites</span>
+        <ul>
+          {% for code, entry in catalogue.items() %}
+            <li class="sap-tree-leaf {% if transaction_code == code %}active{% endif %}">
+              <a href="/app/transaction/{{ code }}">
+                <span class="sap-tree-tcode">{{ code }}</span>
+                <span class="sap-tree-title">{{ entry.name }}</span>
+              </a>
+            </li>
+          {% endfor %}
+        </ul>
+      </li>
+      <li class="sap-tree-folder">
+        <span class="sap-tree-folder-label">▶ Logistics</span>
+      </li>
+      <li class="sap-tree-folder">
+        <span class="sap-tree-folder-label">▶ Sales and Distribution</span>
+      </li>
+      <li class="sap-tree-folder">
+        <span class="sap-tree-folder-label">▶ Materials Management</span>
+      </li>
+    </ul>
+  </aside>
+
+  <section class="sap-workarea">
+
+    {% if is_selection_screen %}
+      {# Selection screen — enter material number #}
+      <div class="sap-workarea-header">
+        <div class="sap-workarea-tcode">{{ transaction_code }}</div>
+        <div class="sap-workarea-title">{{ title }} — Selection</div>
+      </div>
+
+      <form method="get" action="/app/transaction/MD04" class="sap-selection-form">
+        <div class="sap-selection-fields">
+          <label><span>Material</span><input name="material_id" autocomplete="off" placeholder="e.g. 10000001 or 30000901" autofocus></label>
+          <label><span>or Description contains</span><input name="description" autocomplete="off" placeholder="e.g. AC Motor"></label>
+        </div>
+        <div class="sap-selection-actions">
+          <button type="submit" class="sap-btn-primary">Execute (F8)</button>
+        </div>
+        <p class="sap-selection-help">
+          Enter a material number (8 digits) or part of its description.
+          MD04 shows stock on hand plus all open purchase orders and customer
+          orders affecting that material, sorted chronologically with a
+          running available-qty balance.
+        </p>
+      </form>
+
+    {% elif material %}
+      {# Result screen — single material drilldown #}
+
+      <div class="md04-titlebar">
+        <span class="md04-titlebar-icon">📋</span>
+        <span class="md04-titlebar-text">Stock/Requirements List as of {{ data_version[-5:] }} hrs</span>
+      </div>
+
+      <div class="md04-header-band">
+        <div class="md04-header-row">
+          <div class="md04-header-field">
+            <span class="md04-field-label">Material</span>
+            <input type="text" value="{{ material.material_id }}" readonly class="md04-field-mat">
+            <span class="md04-field-icon" title="Search">🔍</span>
+          </div>
+          <div class="md04-header-field md04-field-grow">
+            <span class="md04-field-label">Description</span>
+            <input type="text" value="{{ material.description }}" readonly class="md04-field-desc">
+          </div>
+        </div>
+        <div class="md04-header-row">
+          <div class="md04-header-field">
+            <span class="md04-field-label">MRP Area</span>
+            <input type="text" value="1000" readonly class="md04-field-small">
+          </div>
+          <div class="md04-header-field">
+            <span class="md04-field-label">Plant</span>
+            <input type="text" value="{{ material.plants }}" readonly class="md04-field-small">
+          </div>
+          <div class="md04-header-field">
+            <span class="md04-field-label">MRP type</span>
+            <input type="text" value="PD" readonly class="md04-field-small">
+          </div>
+          <div class="md04-header-field">
+            <span class="md04-field-label">Material type</span>
+            <input type="text" value="{{ material.material_type }}" readonly class="md04-field-small">
+          </div>
+          <div class="md04-header-field">
+            <span class="md04-field-label">Base unit</span>
+            <input type="text" value="{{ material.base_unit }}" readonly class="md04-field-small">
+          </div>
+        </div>
+        <div class="md04-header-row">
+          <div class="md04-header-field">
+            <span class="md04-field-label">Std cost</span>
+            <input type="text" value="{{ material.std_cost }} {{ material.currency }}" readonly class="md04-field-small md04-field-price">
+          </div>
+          <div class="md04-header-field">
+            <span class="md04-field-label">List price</span>
+            <input type="text" value="{{ material.list_price }} {{ material.currency }}" readonly class="md04-field-small md04-field-price">
+          </div>
+          <div class="md04-header-field">
+            <span class="md04-field-label">Preferred vendor</span>
+            <input type="text" value="{{ material.preferred_vendor }}" readonly class="md04-field-pref-vendor">
+          </div>
+          <div class="md04-header-field">
+            <span class="md04-field-label">Salable</span>
+            <input type="text" value="{% if material.salable %}Yes{% else %}No{% endif %}" readonly class="md04-field-small">
+          </div>
+        </div>
+      </div>
+
+      <div class="md04-tabs">
+        <span class="md04-tab active">Header</span>
+        <span class="md04-tab-disabled">Stock</span>
+        <span class="md04-tab-disabled">Days</span>
+        <span class="md04-tab-disabled">Periods</span>
+        <span class="md04-tab-disabled">Individual segments</span>
+      </div>
+
+      <div class="md04-mrp-table-wrap">
+        <table class="md04-mrp-table">
+          <thead>
+            <tr>
+              <th class="md04-col-a">A.</th>
+              <th class="md04-col-date">Date</th>
+              <th class="md04-col-element">MRP element</th>
+              <th class="md04-col-element-data">MRP element data</th>
+              <th class="md04-col-resched">Reschedul.</th>
+              <th class="md04-col-receipt">Rec./Reqd qty</th>
+              <th class="md04-col-available">Available qty</th>
+            </tr>
+          </thead>
+          <tbody>
+            {# Stock-on-hand row — pinned at top #}
+            <tr class="md04-stock-row">
+              <td class="md04-col-a">📦</td>
+              <td class="md04-col-date">today</td>
+              <td class="md04-col-element"><strong>Stock</strong></td>
+              <td class="md04-col-element-data">
+                {{ stock_summary.unrestricted }} EA on hand
+                {% if stock_summary.stock_rows > 1 %}across {{ stock_summary.stock_rows }} location(s){% endif %}
+                {% if stock_summary.in_transit %}· {{ stock_summary.in_transit }} EA in transit{% endif %}
+              </td>
+              <td class="md04-col-resched">&nbsp;</td>
+              <td class="md04-col-receipt md04-pos">{{ stock_summary.unrestricted }}</td>
+              <td class="md04-col-available">{{ stock_summary.unrestricted }}</td>
+            </tr>
+
+            {# Chronological MRP elements #}
+            {% for row in timeline %}
+              <tr class="md04-mrp-row {% if row.is_receipt %}md04-receipt{% else %}md04-requirement{% endif %}">
+                <td class="md04-col-a">
+                  {% if row.is_receipt %}📥{% else %}📤{% endif %}
+                </td>
+                <td class="md04-col-date">{{ row.date }}</td>
+                <td class="md04-col-element">
+                  <strong>{{ row.element_type }}</strong>
+                </td>
+                <td class="md04-col-element-data">
+                  <a href="/app/transaction/{{ row.link_tcode }}?{{ row.link_qs }}{% if hub_case_id %}&hub_case_id={{ hub_case_id }}{% endif %}" class="md04-doc-link">{{ row.doc_id }}</a>
+                  {% if row.line_no %}/{{ row.line_no }}{% endif %}
+                  · {{ row.party_name }}{% if row.party_id %} ({{ row.party_id }}){% endif %}
+                </td>
+                <td class="md04-col-resched">&nbsp;</td>
+                <td class="md04-col-receipt {% if row.is_receipt %}md04-pos{% else %}md04-neg{% endif %}">
+                  {% if row.is_receipt %}+{% else %}-{% endif %}{{ row.qty }}
+                </td>
+                <td class="md04-col-available">{{ row.available_qty }}</td>
+              </tr>
+            {% endfor %}
+
+            {% if not timeline %}
+              <tr class="md04-empty-row">
+                <td colspan="7">No open purchase orders or customer orders for this material.</td>
+              </tr>
+            {% endif %}
+
+            {# Pad with blank rows so the grid looks like real MD04 #}
+            {% for _ in range(8 - (timeline | length) - 1) %}
+              {% if loop.index <= 8 %}
+              <tr class="md04-blank-row"><td colspan="7">&nbsp;</td></tr>
+              {% endif %}
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="md04-footer">
+        <div class="md04-footer-summary">
+          <span><strong>{{ material.material_id }}</strong> — {{ material.description }}</span>
+          <span class="md04-footer-sep">·</span>
+          <span>{{ stock_summary.inbound_count }} inbound PO line(s) totalling {{ stock_summary.inbound_qty }} EA</span>
+          <span class="md04-footer-sep">·</span>
+          <span>{{ stock_summary.outbound_count }} customer order(s) totalling {{ stock_summary.outbound_qty }} EA</span>
+          {% if material.preferred_vendor %}
+          <span class="md04-footer-sep">·</span>
+          <span>Preferred vendor: {{ material.preferred_vendor }}</span>
+          {% endif %}
+        </div>
+        <div class="md04-footer-actions">
+          <a href="?material_id={{ material.material_id }}{% if hub_case_id %}&hub_case_id={{ hub_case_id }}{% endif %}" class="sap-btn-secondary"><span class="sap-btn-export-icon">↻</span> Refresh</a>
+          <a href="/app/transaction/MD04?_show_selection=1" class="sap-btn-secondary">Open another material</a>
+          {% if hub_case_id %}
+            <a href="http://localhost:8000/case/{{ hub_case_id }}" target="_blank" class="sap-btn-hub" title="View the hub case that produced this change">
+              ◢ View hub case {{ hub_case_id[:8] }}
+            </a>
+          {% endif %}
+        </div>
+      </div>
+
+    {% else %}
+      <div class="md04-not-found">
+        <h3>Material not found</h3>
+        <p>No material matched "<strong>{{ not_found_query }}</strong>". Check the material number or try a different description.</p>
+        <a href="/app/transaction/MD04?_show_selection=1" class="sap-btn-secondary">Back to selection</a>
+      </div>
+    {% endif %}
+
+  </section>
+</div>
+
+{% endblock %}

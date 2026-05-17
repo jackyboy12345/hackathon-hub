@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Human Queue{% endblock %}
+{% block content %}
+
+<header class="page-header">
+  <h2 class="section-h">Human Queue</h2>
+  <p class="lede">Cases requiring human judgement. Each item arrives with SAP
+  enrichment data already gathered, a reviewer brief, and a suggested action.</p>
+  <div class="queue-filter">
+    <a href="?show=pending" class="{% if show == 'pending' %}active{% endif %}">Pending ({{ queue_pending_count }})</a>
+    <a href="?show=completed" class="{% if show == 'completed' %}active{% endif %}">Completed ({{ queue_completed_count }})</a>
+    <a href="?show=all" class="{% if show == 'all' %}active{% endif %}">All</a>
+  </div>
+</header>
+
+{% if items %}
+<ul class="workitem-list">
+  {% for w in items %}
+    {% set brief = w.payload.get('brief', {}) %}
+    {% set parsed = w.payload.get('parsed_email', {}) %}
+    <li>
+      <div>
+        <div class="wi-headline">
+          <a href="/queue/human/{{ w.item_id }}">
+            {{ brief.get('headline') or parsed.get('raw_summary') or 'Review needed' }}
+          </a>
+        </div>
+        <div class="wi-meta">
+          {{ parsed.get('intent', '—') }} · suggests {{ brief.get('suggested_action', '—') }} · case {{ w.case_id[:8] }} · {{ w.created_at[:19] }}
+        </div>
+      </div>
+      <span class="wi-status {{ w.status }}">{{ w.status.replace('_', ' ') }}</span>
+    </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="empty-state">Human queue is empty. Process an email from the <a href="/">Inbox</a> to see items here.</p>
+{% endif %}
+
+{% endblock %}

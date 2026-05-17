@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+{% block title %}{{ transaction_code }}{% endblock %}
+{% block content %}
+
+<div class="sap-easy-access">
+
+  <aside class="sap-tree">
+    <div class="sap-tree-header">SAP Menu</div>
+    <ul class="sap-tree-root">
+      <li class="sap-tree-folder open">
+        <span class="sap-tree-folder-label">▼ Favourites</span>
+        <ul>
+          {% for code, entry in catalogue.items() %}
+            <li class="sap-tree-leaf {% if transaction_code == code %}active{% endif %}">
+              <a href="/app/transaction/{{ code }}">
+                <span class="sap-tree-tcode">{{ code }}</span>
+                <span class="sap-tree-title">{{ entry.name }}</span>
+              </a>
+            </li>
+          {% endfor %}
+        </ul>
+      </li>
+      <li class="sap-tree-folder">
+        <span class="sap-tree-folder-label">▶ Logistics</span>
+      </li>
+      <li class="sap-tree-folder">
+        <span class="sap-tree-folder-label">▶ Sales and Distribution</span>
+      </li>
+      <li class="sap-tree-folder">
+        <span class="sap-tree-folder-label">▶ Materials Management</span>
+      </li>
+    </ul>
+  </aside>
+
+  <section class="sap-workarea">
+
+    {# Selection screen — shown when no filters yet OR user hasn't run #}
+    {% if is_selection_screen %}
+      <div class="sap-workarea-header">
+        <div class="sap-workarea-tcode">{{ transaction_code }}</div>
+        <div class="sap-workarea-title">{{ title }} — Selection</div>
+      </div>
+
+      <form method="get" action="/app/transaction/{{ transaction_code }}" class="sap-selection-form">
+        <div class="sap-selection-fields">
+          {% if transaction_code == 'MD04' %}
+            <label><span>Material ID contains</span><input name="material_id_filter" autocomplete="off"></label>
+            <label><span>Type</span>
+              <select name="material_type_filter">
+                <option value="">Any</option>
+                <option value="FERT">FERT — Finished good</option>
+                <option value="HALB">HALB — Sub-assembly</option>
+                <option value="HAWA">HAWA — Spare part</option>
+              </select>
+            </label>
+            <label><span>Search text</span><input name="search_text" autocomplete="off"></label>
+          {% elif transaction_code == 'VL06G' %}
+            <label><span>Material contains</span><input name="material_filter" autocomplete="off"></label>
+            <label><span>Ship-to ID</span><input name="ship_to_filter" autocomplete="off"></label>
+            <label><span>Plant</span>
+              <select name="plant_filter">
+                <option value="">Any</option>
+                <option value="1000">1000 — HQ Warehouse</option>
+                <option value="2000">2000 — Manufacturing</option>
+                <option value="3000">3000 — Service Centre</option>
+              </select>
+            </label>
+          {% elif transaction_code == 'VA03' %}
+            <label><span>Material contains</span><input name="material_filter" autocomplete="off"></label>
+            <label><span>Customer ID</span><input name="customer_filter" autocomplete="off"></label>
+            <label><span>Delivery status</span>
+              <select name="status_filter">
+                <option value="">Any</option>
+                <option value="A">A — Not delivered</option>
+                <option value="B">B — Partial</option>
+                <option value="C">C — Fully delivered</option>
+              </select>
+            </label>
+          {% elif transaction_code == 'ME2N60' %}
+            <label><span>Material contains</span><input name="material_filter" autocomplete="off"></label>
+            <label><span>Vendor ID</span><input name="vendor_filter" autocomplete="off"></label>
+            <label><span>Status</span>
+              <select name="status_filter">
+                <option value="">Any</option>
+                <option value="open">Open</option>
+                <option value="complete">Complete</option>
+              </select>
+            </label>
+          {% elif transaction_code == 'MB420' %}
+            <label><span>Material contains</span><input name="material_filter" autocomplete="off"></label>
+            <label><span>Plant</span>
+              <select name="plant_filter">
+                <option value="">Any</option>
+                <option value="1000">1000 — HQ Warehouse</option>
+                <option value="2000">2000 — Manufacturing</option>
+                <option value="3000">3000 — Service Centre</option>
+              </select>
+            </label>
+            <label><span>Storage Loc</span><input name="storage_loc_filter" autocomplete="off"></label>
+            <label><span>Type</span>
+              <select name="material_type_filter">
+                <option value="">Any</option>
+                <option value="FERT">FERT</option>
+                <option value="HALB">HALB</option>
+                <option value="HAWA">HAWA</option>
+              </select>
+            </label>
+          {% endif %}
+        </div>
+        <div class="sap-selection-actions">
+          <button type="submit" class="sap-btn-primary">Execute (F8)</button>
+          <a href="/app" class="sap-btn-secondary">Back</a>
+        </div>
+        <p class="sap-selection-help">
+          Leave fields blank to display all records. Use partial values to filter.
+        </p>
+      </form>
+
+    {% else %}
+      {# Result screen — data table #}
+      <div class="sap-workarea-header">
+        <div class="sap-workarea-tcode">{{ transaction_code }}</div>
+        <div class="sap-workarea-title">{{ title }}</div>
+        <div class="sap-workarea-meta">
+          {{ result.row_count }} row{{ '' if result.row_count == 1 else 's' }}
+          {% if filters %}· filters: {% for k, v in filters.items() %}<code>{{ k }}={{ v }}</code>{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}
+        </div>
+      </div>
+
+      <div class="sap-workarea-actions">
+        <a href="/app/transaction/{{ transaction_code }}?_show_selection=1" class="sap-btn-secondary">Modify selection</a>
+        <a href="/app" class="sap-btn-secondary">Back</a>
+        <a href="?{{ filter_query_string }}" class="sap-btn-secondary" title="Re-run the report against the live data (Ctrl+R)">
+          <span class="sap-btn-export-icon">↻</span> Refresh
+        </a>
+        <a href="/app/transaction/{{ transaction_code }}/export?{{ filter_query_string }}" class="sap-btn-secondary sap-btn-export" download>
+          <span class="sap-btn-export-icon">↓</span> Export to CSV
+        </a>
+        {% if hub_case_id %}
+        <a href="http://localhost:8000/case/{{ hub_case_id }}" target="_blank" class="sap-btn-hub" title="View the hub case that produced this change">
+          ◢ View hub case {{ hub_case_id[:8] }}
+        </a>
+        {% endif %}
+      </div>
+
+      <div class="sap-result-table-wrap">
+        <table class="sap-result-table">
+          <thead>
+            <tr>
+              {% for key, label in result.columns %}<th>{{ label }}</th>{% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in result.rows %}
+              <tr>
+                {% for key, _ in result.columns %}
+                  {% set v = row.get(key) %}
+                  <td>{% if v == None or v == '' %}&nbsp;{% else %}{{ v }}{% endif %}</td>
+                {% endfor %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
+
+  </section>
+</div>
+
+{% endblock %}

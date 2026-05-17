@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Compliance Queue{% endblock %}
+{% block content %}
+
+<header class="page-header">
+  <h2 class="section-h">Compliance Queue</h2>
+  <p class="lede">Sales orders blocked pending KYC / due diligence. The hub identifies
+    when documentation is required and lists exactly what's needed. Real KYC happens
+    off-system; a reviewer marks documents received to release the sale.</p>
+  <div class="queue-filter">
+    <a href="?show=pending" class="{% if show == 'pending' %}active{% endif %}">Pending ({{ queue_pending_count }})</a>
+    <a href="?show=completed" class="{% if show == 'completed' %}active{% endif %}">Completed ({{ queue_completed_count }})</a>
+    <a href="?show=all" class="{% if show == 'all' %}active{% endif %}">All</a>
+  </div>
+</header>
+
+{% if items %}
+<ul class="workitem-list">
+  {% for w in items %}
+    {% set kyc = w.payload.get('kyc_assessment', {}) %}
+    {% set customer = w.payload.get('customer', {}) %}
+    {% set total = w.payload.get('total_value_aud', 0) %}
+    {% set tier = kyc.get('tier', '—') %}
+    <li>
+      <div>
+        <div class="wi-headline">
+          <a href="/queue/compliance/{{ w.item_id }}">
+            KYC required — {{ customer.get('name', '(new customer)') }}
+            {% if total %}· ${{ "{:,.0f}".format(total) }}{% endif %}
+          </a>
+        </div>
+        <div class="wi-meta">
+          {% if tier == 'enhanced_cdd' %}<span class="kyc-tier-pill enhanced">ENHANCED CDD</span>
+          {% elif tier == 'standard_cdd' %}<span class="kyc-tier-pill standard">STANDARD CDD</span>
+          {% else %}<span class="kyc-tier-pill">{{ tier | upper }}</span>{% endif %}
+          · {{ w.payload.get('required_documents', []) | length }} docs required
+          · case {{ w.case_id[:8] }} · {{ w.created_at[:19] }}
+        </div>
+      </div>
+      <span class="wi-status {{ w.status }}">{{ w.status.replace('_', ' ') }}</span>
+    </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="empty-state">Compliance queue is empty. Process a sales-intake email from the
+<a href="/">Inbox</a> (sales tab) to see items here.</p>
+{% endif %}
+
+{% endblock %}

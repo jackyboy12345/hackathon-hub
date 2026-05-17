@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Cases{% endblock %}
+{% block content %}
+
+<header class="page-header">
+  <h2 class="section-h">Cases</h2>
+  <p class="lede">Every email that's been processed through the hub. A case
+  is the durable record of one inbound email and everything that happened to
+  it.</p>
+  <div class="queue-filter">
+    <a href="/cases" class="{% if not current_status %}active{% endif %}">All ({{ status_counts.get('all', 0) }})</a>
+    <a href="/cases?status=awaiting_human" class="{% if current_status == 'awaiting_human' %}active{% endif %}">Awaiting human ({{ status_counts.get('awaiting_human', 0) }})</a>
+    <a href="/cases?status=executing" class="{% if current_status == 'executing' %}active{% endif %}">Executing ({{ status_counts.get('executing', 0) }})</a>
+    <a href="/cases?status=closed" class="{% if current_status == 'closed' %}active{% endif %}">Closed ({{ status_counts.get('closed', 0) }})</a>
+  </div>
+</header>
+
+{% if not cases %}
+  <p class="empty-state">No cases match this filter.</p>
+{% else %}
+<table class="sap-table" style="width: 100%;">
+  <thead>
+    <tr>
+      <th>Case</th>
+      <th>Subject</th>
+      <th>Requester</th>
+      <th>Intent</th>
+      <th>Status</th>
+      <th>Created</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for c in cases %}
+      {% set p = c.payload.parsed_email %}
+      <tr>
+        <td><a href="/case/{{ c.case_id }}" style="font-family: var(--font-mono);">{{ c.case_id[:8] }}</a></td>
+        <td style="max-width: 380px;">{{ p.raw_summary }}</td>
+        <td>{{ p.requester.name }}</td>
+        <td>{{ p.intent }}</td>
+        <td><span class="case-pill {{ c.status }}">{{ c.status.replace('_', ' ') }}</span></td>
+        <td>{{ c.created_at[:19] }}</td>
+      </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+{% endblock %}

@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% block title %}Compliance — KYC Required{% endblock %}
+{% block content %}
+
+{% set kyc = item.payload.get('kyc_assessment', {}) %}
+{% set customer = item.payload.get('customer', {}) %}
+{% set total = item.payload.get('total_value_aud', 0) %}
+{% set sale_items = item.payload.get('items', []) %}
+{% set docs = item.payload.get('required_documents', []) %}
+{% set tier = kyc.get('tier', '—') %}
+
+<header class="page-header">
+  <a href="/queue/compliance" class="back-link">← Back to Compliance Queue</a>
+  <h2 class="section-h">KYC required — {{ customer.get('name', '(new customer)') }}</h2>
+  <p class="lede">
+    Case <a href="/case/{{ item.case_id }}" style="font-family:var(--font-mono);">{{ item.case_id[:8] }}</a>
+    · created {{ item.created_at[:19] }}
+    · <span class="wi-status {{ item.status }}">{{ item.status.replace('_', ' ') }}</span>
+  </p>
+</header>
+
+<section class="panel kyc-decision-banner {% if tier == 'enhanced_cdd' %}enhanced{% else %}standard{% endif %}">
+  <div class="kyc-banner-title">
+    {% if tier == 'enhanced_cdd' %}
+      ⚠ Enhanced Customer Due Diligence (EDD) required
+    {% else %}
+      ⚠ Standard Customer Due Diligence (CDD) required
+    {% endif %}
+  </div>
+  <div class="kyc-banner-reason">{{ kyc.get('reason', 'KYC required.') }}</div>
+  <div class="kyc-banner-meta">
+    Sale value <strong>${{ "{:,.0f}".format(total) }}</strong> ·
+    Tier <code>{{ tier }}</code> ·
+    Blocks sale: <strong>{{ 'Yes' if kyc.get('blocks_sale') else 'No' }}</strong>
+  </div>
+</section>
+
+<section class="panel">
+  <h3 class="section-h-sub">Customer</h3>
+  <div class="facts">
+    <div><div class="fact-key">Customer ID</div><div class="fact-val">{{ customer.get('customer_id', '—') }}</div></div>
+    <div><div class="fact-key">Name</div><div class="fact-val">{{ customer.get('name', '—') }}</div></div>
+    <div><div class="fact-key">Type</div><div class="fact-val">{{ customer.get('customer_type', '—') | upper }}</div></div>
+    <div><div class="fact-key">KYC status</div><div class="fact-val">
+      <span class="kyc-status-pill kyc-{{ customer.get('kyc_status', 'none') }}">
+        {{ (customer.get('kyc_status') or 'none') | upper }}
+      </span>
+    </div></div>
+    <div><div class="fact-key">UBO verified</div><div class="fact-val">{{ 'Yes' if customer.get('ubo_verified') else 'No' }}</div></div>
+    <div><div class="fact-key">Sanctions</div><div class="fact-val">{{ (customer.get('sanctions_status') or '—') | upper }}</div></div>
+    <div><div class="fact-key">PEP</div><div class="fact-val">{{ (customer.get('pep_status') or '—') | upper }}</div></div>
+    <div><div class="fact-key">Risk rating</div><div class="fact-val">{{ (customer.get('risk_rating') or '—') | upper }}</div></div>
+  </div>
+</section>
+
+{% if sale_items %}
+<section class="panel">
+  <h3 class="section-h-sub">Order items</h3>
+  <table class="sap-grid">
+    <thead><tr><th>Description</th><th>Qty</th><th>Unit price hint</th></tr></thead>
+    <tbody>
+      {% for it in sale_items %}
+        <tr>
+          <td>{{ it.get('description', '—') }}</td>
+          <td>{{ it.get('quantity', '—') }}</td>
+          <td>{{ it.get('unit_price_hint') or '—' }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+<section class="panel">
+  <h3 class="section-h-sub">Required documents ({{ docs | length }})</h3>
+  <p class="muted" style="font-size: 0.85rem; margin: 0 0 0.8rem;">
+    The hub identifies what's required. Actual KYC verification happens off-system —
+    legal/compliance team gathers documents, reviewer marks them received here.
+  </p>
+  <ul class="doc-checklist">
+    {% for doc in docs %}
+      <li class="doc-item">
+        <span class="doc-checkbox">☐</span>
+        <span class="doc-content">
+          <span class="doc-name">{{ doc.name }}</span>
+          <span class="doc-meta">
+            <code>{{ doc.code }}</code> · {{ doc.category }}
+            {% if doc.mandatory %} · <strong>mandatory</strong>{% endif %}
+          </span>
+        </span>
+      </li>
+    {% endfor %}
+  </ul>
+</section>
+
+<section class="panel">
+  <h3 class="section-h-sub">Intake email</h3>
+  <pre class="email-body">{{ item.payload.get('intake_email', '—') }}</pre>
+</section>
+
+{% if item.status == 'pending' %}
+<section class="panel">
+  <h3 class="section-h-sub">Compliance decision</h3>
+  <p class="muted" style="font-size: 0.85rem;">
+    Once all documents are received and verified off-system, mark this case as
+    KYC-cleared to release the sale. If documents can't be obtained, reject.
+  </p>
+  <textarea id="comp-note" rows="3" placeholder="Optional note..."></textarea>
+  <div class="actions-row" style="margin-top: 0.8rem;">
+    <button class="btn primary" data-decision="kyc_cleared">Mark KYC cleared</button>
+    <button class="btn ghost" data-decision="info_requested">Request more info</button>
+    <button class="btn ghost" data-decision="rejected">Reject</button>
+  </div>
+</section>
+{% endif %}
+
+<section class="panel">
+  <h3 class="section-h-sub">Audit</h3>
+  <p class="muted">
+    Every action on this item is recorded. View the
+    <a href="/audit/case/{{ item.case_id }}">audit trail for this case</a>.
+  </p>
+</section>
+
+<script>
+document.querySelectorAll('[data-decision]').forEach(btn => {
+  btn.addEventListener('click', async () => {
+    const decision = btn.dataset.decision;
+    const note = document.getElementById('comp-note')?.value || '';
+    btn.disabled = true;
+    btn.textContent = 'Recording...';
+    try {
+      const resp = await fetch('/api/work/{{ item.item_id }}/human-decide', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({decision, note}),
+      });
+      if (resp.ok) location.reload();
+      else { btn.disabled = false; btn.textContent = 'Failed — retry'; }
+    } catch (e) {
+      btn.disabled = false; btn.textContent = 'Error — retry';
+    }
+  });
+});
+</script>
+
+{% endblock %}

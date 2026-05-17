@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Approval Hub{% endblock %} — Compliance Hub</title>
+  <link rel="stylesheet" href="/static/css/styles.css">
+</head>
+<body>
+
+<header class="masthead">
+  <h1 class="masthead-title">The <em>Approval</em> Hub</h1>
+  <div class="masthead-meta">
+    <span><span class="dot"></span>System active</span>
+    <span>Procurement &amp; Compliance</span>
+  </div>
+</header>
+
+{% set sap_pending = (queue_counts.get('sap', {}).get('pending', 0)) %}
+{% set purchase_pending = (queue_counts.get('purchase', {}).get('pending', 0)) %}
+{% set human_pending = (queue_counts.get('human', {}).get('pending', 0)) %}
+{% set draft_pending = (queue_counts.get('email_draft', {}).get('pending', 0)) %}
+{% set compliance_pending = (queue_counts.get('compliance', {}).get('pending', 0)) %}
+
+<nav class="nav">
+  <a href="/control" class="{% if active == 'control' %}active{% endif %} nav-primary">Control Room</a>
+  <a href="/" class="{% if active == 'inbox' %}active{% endif %}">Inbox</a>
+  <a href="/queue/sap" class="{% if active == 'queue_sap' %}active{% endif %}">
+    SAP Queue{% if sap_pending %} <span class="badge">{{ sap_pending }}</span>{% endif %}
+  </a>
+  <a href="/queue/purchase" class="{% if active == 'queue_purchase' %}active{% endif %}">
+    Purchase Creation{% if purchase_pending %} <span class="badge">{{ purchase_pending }}</span>{% endif %}
+  </a>
+  <a href="/queue/human" class="{% if active == 'queue_human' %}active{% endif %}">
+    Human Queue{% if human_pending %} <span class="badge amber-badge">{{ human_pending }}</span>{% endif %}
+  </a>
+  <a href="/queue/email" class="{% if active == 'queue_email' %}active{% endif %}">
+    Email Drafts{% if draft_pending %} <span class="badge">{{ draft_pending }}</span>{% endif %}
+  </a>
+  <div class="nav-more">
+    <button class="nav-more-toggle" type="button" aria-haspopup="true" aria-expanded="false">⋯ More</button>
+    <div class="nav-more-menu">
+      <a href="/queue/compliance" class="{% if active == 'queue_compliance' %}active{% endif %}">
+        Compliance{% if compliance_pending %} <span class="badge crimson-badge">{{ compliance_pending }}</span>{% endif %}
+      </a>
+      <a href="/cases" class="{% if active == 'cases' %}active{% endif %}">Cases</a>
+      <a href="/reports" class="{% if active == 'reports' %}active{% endif %}">Reports</a>
+      <a href="/sap" class="{% if active == 'sap' %}active{% endif %}">SAP Documents</a>
+      <a href="/audit" class="{% if active == 'audit' %}active{% endif %}">Audit Trail</a>
+      <a href="/policies" class="{% if active == 'policies' %}active{% endif %}">Policy</a>
+    </div>
+  </div>
+</nav>
+
+<script>
+  // Click-to-toggle More menu
+  (function(){
+    const t = document.querySelector('.nav-more-toggle');
+    if (!t) return;
+    const m = document.querySelector('.nav-more-menu');
+    t.addEventListener('click', (e) => {
+      e.stopPropagation();
+      m.classList.toggle('open');
+      t.setAttribute('aria-expanded', m.classList.contains('open') ? 'true' : 'false');
+    });
+    document.addEventListener('click', () => m.classList.remove('open'));
+  })();
+</script>
+
+<main>
+  {% block content %}{% endblock %}
+</main>
+
+{% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,217 @@
+{% extends "base.html" %}
+{% block title %}Control Room{% endblock %}
+{% block content %}
+
+<div class="control-room" data-latest-case-id="{{ latest_case_id or '' }}">
+
+  {# ============================== TOP KPI BAR ============================== #}
+  <div class="cr-kpi-bar">
+    <div class="cr-kpi">
+      <div class="cr-kpi-label">Inbox Queue</div>
+      <div class="cr-kpi-val" id="kpi-inbox">—</div>
+      <div class="cr-kpi-sub">unprocessed</div>
+    </div>
+    <div class="cr-kpi">
+      <div class="cr-kpi-label">Human Queue</div>
+      <div class="cr-kpi-val" id="kpi-human">{{ queue_counts.get('human', {}).get('pending', 0) }}</div>
+      <div class="cr-kpi-sub">awaiting review</div>
+    </div>
+    <div class="cr-kpi">
+      <div class="cr-kpi-label">Compliance Today</div>
+      <div class="cr-kpi-val" id="kpi-compliance">{{ queue_counts.get('compliance', {}).get('pending', 0) }}</div>
+      <div class="cr-kpi-sub">EDD / KYC holds</div>
+    </div>
+
+    {# Agent status cards #}
+    <div class="cr-agents">
+      <div class="cr-agent" data-agent="email">
+        <span class="cr-agent-dot"></span>
+        <div>
+          <div class="cr-agent-name">Procurement Agent</div>
+          <div class="cr-agent-task" id="agent-email-task">idle</div>
+        </div>
+      </div>
+      <div class="cr-agent" data-agent="sap">
+        <span class="cr-agent-dot"></span>
+        <div>
+          <div class="cr-agent-name">SAP Agent</div>
+          <div class="cr-agent-task" id="agent-sap-task">idle</div>
+        </div>
+      </div>
+      <div class="cr-agent" data-agent="policy">
+        <span class="cr-agent-dot"></span>
+        <div>
+          <div class="cr-agent-name">Policy Agent</div>
+          <div class="cr-agent-task" id="agent-policy-task">idle</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  {# v2.17 — Risk + recommendation strip ABOVE the main grid (was a center column) #}
+  <div class="cr-panel cr-panel-risk cr-risk-strip">
+    <div class="cr-risk-grid">
+      <div class="cr-risk-cell">
+        <div class="cr-risk-label">Confidence</div>
+        <div class="cr-risk-val cr-confidence" id="cr-confidence">—</div>
+        <div class="cr-risk-sub">parser certainty</div>
+      </div>
+      <div class="cr-risk-cell">
+        <div class="cr-risk-label">Risk Score</div>
+        <div class="cr-risk-val cr-risk-band" id="cr-risk-band">—</div>
+        <div class="cr-riskbar"><div class="cr-riskbar-fill" id="cr-risk-fill"></div></div>
+      </div>
+      <div class="cr-risk-cell">
+        <div class="cr-risk-label">Recommendation</div>
+        <div class="cr-risk-val cr-reco" id="cr-recommendation">—</div>
+        <div class="cr-risk-sub" id="cr-reco-sub">no case selected</div>
+      </div>
+    </div>
+  </div>
+
+  {# ============================== MAIN GRID ============================== #}
+  <div class="cr-main">
+
+    {# LEFT COLUMN — embedded inbox + email preview + confidence breakdown #}
+    <div class="cr-col cr-col-left">
+
+      <div class="cr-panel cr-panel-inbox">
+        <div class="cr-panel-title">
+          Inbox
+          <span class="cr-panel-sub" id="cr-inbox-counter">— unread</span>
+        </div>
+        <div class="cr-inbox-list" id="cr-inbox-list">
+          <div class="cr-inbox-loading">Loading inbox…</div>
+        </div>
+      </div>
+
+      <div class="cr-panel cr-panel-email">
+        <div class="cr-panel-title">Email Under Review</div>
+        <div class="cr-email-headers" id="cr-email-headers">
+          <em class="muted">Select an email from the inbox above, or paste one below.</em>
+        </div>
+        <pre class="cr-email-body" id="cr-email-body"></pre>
+
+        <div class="cr-process-form">
+          <details>
+            <summary class="cr-samples-toggle">▸ Paste your own email</summary>
+            <textarea id="cr-email-input" rows="6" placeholder="Paste an email here…"></textarea>
+          </details>
+          <div class="cr-process-actions">
+            <button id="cr-process-btn" class="cr-btn-primary">▶ PROCESS THROUGH HUB</button>
+            <button id="cr-reset-btn" class="cr-btn-ghost">RESET DEMO DATA</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="cr-panel">
+        <div class="cr-panel-title">Confidence Breakdown</div>
+        <div class="cr-bars" id="cr-confidence-bars">
+          <div class="cr-bar"><span>Entity Extraction</span><div class="cr-bar-track"><div class="cr-bar-fill" data-target="0"></div></div><span class="cr-bar-pct">—</span></div>
+          <div class="cr-bar"><span>SAP Data Match</span><div class="cr-bar-track"><div class="cr-bar-fill" data-target="0"></div></div><span class="cr-bar-pct">—</span></div>
+          <div class="cr-bar"><span>Policy Compliance</span><div class="cr-bar-track"><div class="cr-bar-fill" data-target="0"></div></div><span class="cr-bar-pct">—</span></div>
+          <div class="cr-bar"><span>Risk Assessment</span><div class="cr-bar-track"><div class="cr-bar-fill" data-target="0"></div></div><span class="cr-bar-pct">—</span></div>
+        </div>
+      </div>
+
+    </div>
+
+    {# v2.17 — Center column removed; risk strip moved above the grid. #}
+
+    {# RIGHT COLUMN — live pipeline + why this was flagged #}
+    <div class="cr-col cr-col-right">
+
+      <div class="cr-panel cr-panel-pipeline">
+        <div class="cr-panel-title">Live Pipeline</div>
+        <ol class="cr-pipeline">
+          <li class="cr-stage" data-stage="received">
+            <span class="cr-stage-icon"></span>
+            <div>
+              <div class="cr-stage-name">Email Received</div>
+              <div class="cr-stage-time"></div>
+            </div>
+          </li>
+          <li class="cr-stage" data-stage="extraction">
+            <span class="cr-stage-icon"></span>
+            <div>
+              <div class="cr-stage-name">Entity Extraction</div>
+              <div class="cr-stage-time"></div>
+            </div>
+          </li>
+          <li class="cr-stage" data-stage="sap">
+            <span class="cr-stage-icon"></span>
+            <div>
+              <div class="cr-stage-name">SAP Validation</div>
+              <div class="cr-stage-time"></div>
+            </div>
+          </li>
+          <li class="cr-stage" data-stage="policy">
+            <span class="cr-stage-icon"></span>
+            <div>
+              <div class="cr-stage-name">Policy Check</div>
+              <div class="cr-stage-time"></div>
+            </div>
+          </li>
+          <li class="cr-stage" data-stage="risk">
+            <span class="cr-stage-icon"></span>
+            <div>
+              <div class="cr-stage-name">Risk Scoring</div>
+              <div class="cr-stage-time"></div>
+            </div>
+          </li>
+          <li class="cr-stage" data-stage="human">
+            <span class="cr-stage-icon"></span>
+            <div>
+              <div class="cr-stage-name">Human Approval</div>
+              <div class="cr-stage-time">pending</div>
+            </div>
+          </li>
+          <li class="cr-stage" data-stage="response">
+            <span class="cr-stage-icon"></span>
+            <div>
+              <div class="cr-stage-name">Response Drafted</div>
+              <div class="cr-stage-time"></div>
+            </div>
+          </li>
+        </ol>
+      </div>
+
+      <div class="cr-panel cr-panel-why">
+        <div class="cr-panel-title cr-why-title">Why This Was Flagged <button class="cr-mini-btn cr-why-close" title="hide">×</button></div>
+        <div class="cr-why-content" id="cr-why-content">
+          <em class="muted">Process an email to see policy reasoning.</em>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  {# ============== BOTTOM — Audit + Ghost Terminal, collapsible ============== #}
+  <details class="cr-collapsible" id="cr-collapsible-trace">
+    <summary class="cr-collapsible-summary">
+      <span>▸ Operational trace — Audit Trail + SAP Ghost Terminal</span>
+      <span class="cr-collapsible-hint">click to expand</span>
+    </summary>
+    <div class="cr-bottom">
+      <div class="cr-panel cr-panel-audit">
+        <div class="cr-panel-title">Audit Trail Timeline <button class="cr-mini-btn" id="cr-replay-btn">▶ REPLAY DECISION</button></div>
+        <ol class="cr-timeline" id="cr-timeline">
+          <li class="muted"><em>No events yet.</em></li>
+        </ol>
+      </div>
+
+      <div class="cr-panel cr-panel-terminal">
+        <div class="cr-panel-title cr-terminal-title">SAP Ghost Terminal <span class="cr-live-dot"></span></div>
+        <pre class="cr-terminal" id="cr-terminal">&gt; CONNECTING TO SAP ECC...
+&gt; ENV: PROD · CLIENT 100
+&gt; HUB_AGENT authenticated
+&gt; (no recent traffic)
+</pre>
+      </div>
+    </div>
+  </details>
+</div>
+
+<script src="/static/js/control_room.js"></script>
+
+{% endblock %}
